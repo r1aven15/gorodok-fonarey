@@ -1657,6 +1657,7 @@ function loadDemo() {
   state.events = ev;
   state.world = Object.assign(freshWorld(), {
     avatar: state.world.avatar || 'fox',
+    build: state.world.build || [],
     day: 6,
     coins: 18,
     sparks: ['ember', 'pebble', 'leaf', 'bell', 'star'],

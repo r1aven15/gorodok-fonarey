@@ -20,7 +20,28 @@
   #btn-exit,#btn-pets{pointer-events:auto;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.14);
     background:rgba(12,20,36,.72);color:var(--ink);font-size:18px;line-height:1;cursor:pointer;
     display:grid;place-items:center}
-  #btn-pets svg{display:block;color:var(--amber)}
+  #btn-pets svg,#btn-build svg{display:block;color:var(--amber)}
+  #btn-build{pointer-events:auto;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.14);
+    background:rgba(12,20,36,.72);color:var(--ink);font-size:18px;line-height:1;cursor:pointer;
+    display:grid;place-items:center}
+  #btn-build.on{border-color:var(--amber);background:rgba(255,200,97,.22)}
+  .bbar{position:fixed;left:0;right:0;bottom:0;z-index:7;display:none;
+    background:linear-gradient(180deg,rgba(10,16,28,0),rgba(10,16,28,.94) 34%);
+    padding:14px 10px calc(10px + env(safe-area-inset-bottom))}
+  .bbar.on{display:block}
+  .bbar-scroll{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}
+  .bbar-scroll::-webkit-scrollbar,.bbar-row::-webkit-scrollbar{display:none}
+  .bchip{flex:0 0 auto;border:1px solid rgba(255,255,255,.14);background:rgba(18,28,48,.9);
+    color:var(--ink);border-radius:14px;padding:7px 12px;font-size:13px;font-weight:700;cursor:pointer}
+  .bchip .ico{font-size:17px;margin-right:6px}
+  .bchip.sel{border-color:var(--amber);background:rgba(255,200,97,.16)}
+  .bbar-row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+  body.building #act{bottom:calc(164px + env(safe-area-inset-bottom))}
+  body.building #joy{bottom:calc(158px + env(safe-area-inset-bottom))}
+  #hint-build{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);
+    font-size:12px;color:var(--muted);background:rgba(12,20,36,.8);border-radius:999px;padding:6px 12px;
+    display:none;z-index:7;white-space:nowrap}
+  body.building #hint-build{display:block}
   .pets{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 16px}
   .pets button{border-radius:16px;border:2px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);
     color:var(--ink);padding:12px 6px;font-size:12px;font-weight:700;cursor:pointer;transition:.15s}
@@ -91,6 +112,11 @@
         <path d="M12 12.2c3.3 0 5.6 2.3 5.6 4.6 0 2-1.6 3.2-3.4 3.2-1 0-1.6-.4-2.2-.4s-1.2.4-2.2.4c-1.8 0-3.4-1.2-3.4-3.2 0-2.3 2.3-4.6 5.6-4.6z"/>
       </svg>
     </button>
+    <button id="btn-build" title="Строить" aria-label="Строить">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+        <path d="M15.6 2.3a1 1 0 0 1 1.1.2l4.8 4.8a1 1 0 0 1 0 1.4l-2 2a1 1 0 0 1-1.4 0l-1.1-1.1-6.9 6.9 1.1 1.1a1 1 0 0 1 0 1.4l-2 2a1 1 0 0 1-1.4 0l-4.8-4.8a1 1 0 0 1 0-1.4l2-2a1 1 0 0 1 1.4 0l1.1 1.1 6.9-6.9-1.1-1.1a1 1 0 0 1 0-1.4z"/>
+      </svg>
+    </button>
     <button id="btn-exit" title="Выйти">×</button>
   </div>
 </div>
@@ -104,6 +130,18 @@
 <button id="act">Зажечь</button>
 <div id="joy"><i id="joy-knob"></i></div>
 <div id="toast"></div>
+
+<div id="buildbar" class="bbar">
+  <div class="bbar-scroll" id="bbar-list"></div>
+  <div class="bbar-row">
+    <button class="bchip" id="b-rot">↻ Поворот</button>
+    <button class="bchip" id="b-undo">↶ Убрать</button>
+    <button class="bchip" id="b-erase">🧹 Снести</button>
+    <button class="bchip" id="b-share">🔗 Поделиться</button>
+    <button class="bchip" id="b-done">✓ Готово</button>
+  </div>
+</div>
+<div id="hint-build">Тапни по земле, чтобы поставить</div>
 
 <div class="sheet" id="door-sheet">
   <div class="sheet-in">
@@ -120,6 +158,15 @@
     <p>Выбери зверька — так тебя увидят друзья, когда заглянут в городок.</p>
     <div class="pets" id="pets"></div>
     <button class="btn ghost" id="pet-close">Остаться как есть</button>
+  </div>
+</div>
+
+<div class="sheet" id="import-sheet">
+  <div class="sheet-in">
+    <h2>Городок друга</h2>
+    <p id="import-text">Открыть чужой городок? Твой нынешний заменится — но останется в ссылке, которую ты сохранил.</p>
+    <button class="btn" id="import-ok">Открыть городок</button>
+    <button class="btn ghost" id="import-no">Оставить свой</button>
   </div>
 </div>
 
@@ -854,6 +901,338 @@ function setAvatar(id, opts) {
 }
 setAvatar(S.world.avatar || 'fox', { silent: true });
 
+/* ---------- стройка: свой городок ---------- */
+const BUILD_MAX = 90, BUILD_GRID = 2, BUILD_R = 42;
+const BUILD_TYPES = {
+  house:   { name: 'Домик',    icon: '🏠', radius: 3.3 },
+  lantern: { name: 'Фонарь',   icon: '🔦', radius: 0.7 },
+  tree:    { name: 'Дерево',   icon: '🌲', radius: 1.0 },
+  bench:   { name: 'Скамейка', icon: '🪑', radius: 1.0 },
+  fence:   { name: 'Забор',    icon: '🚧', radius: 1.1 },
+  flowers: { name: 'Цветы',    icon: '🌸', radius: 0.8 },
+};
+const BUILD_KEYS = Object.keys(BUILD_TYPES);
+
+const stdMat = (color, rough = 0.85) => new THREE.MeshStandardMaterial({ color, roughness: rough });
+
+function bHouse(color) {
+  const g = new THREE.Group();
+  const w = 5, h = 3.6, d = 4.4;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stdMat(WALL_COLORS[color] || '#8a6642'));
+  body.position.y = h / 2; body.castShadow = body.receiveShadow = true; g.add(body);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(w * 0.82, 2.1, 4), stdMat('#5f3a26', 0.9));
+  roof.rotation.y = Math.PI / 4; roof.position.y = h + 1.05; roof.castShadow = true; g.add(roof);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.1, 0.18), stdMat('#3b2416', 0.8));
+  door.position.set(0, 1.05, d / 2 + 0.02); g.add(door);
+  const winMat = new THREE.MeshStandardMaterial({
+    color: '#ffd489', emissive: '#ffae3d', emissiveIntensity: 1.2, roughness: 0.5 });
+  [[-1.4, 2.2], [1.4, 2.2]].forEach(([x, y]) => {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.1), winMat);
+    win.position.set(x, y, d / 2 + 0.03); g.add(win);
+  });
+  return g;
+}
+function bLantern() {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(poleGeo, stdMat('#2c3442', 0.8));
+  pole.position.y = 1.3; pole.castShadow = true; g.add(pole);
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: '#4d5766', emissive: '#ff9d2e', emissiveIntensity: 0.05, roughness: 0.35 });
+  const glass = new THREE.Mesh(glassGeo, glassMat);
+  glass.position.y = 2.75; g.add(glass);
+  const cap = new THREE.Mesh(capGeo, stdMat('#39424f', 0.8));
+  cap.position.y = 3.16; g.add(cap);
+  g.userData.glassMat = glassMat;
+  return g;
+}
+function bTree() {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 1.5, 7), stdMat('#5b3d28', 0.95));
+  trunk.position.y = 0.75; trunk.castShadow = true; g.add(trunk);
+  const green = stdMat('#2f6b4c', 0.95);
+  [[1.15, 2.1, 1.9], [0.85, 1.7, 2.9], [0.55, 1.3, 3.7]].forEach(([r, h, y]) => {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), green);
+    cone.position.y = y; cone.castShadow = true; g.add(cone);
+  });
+  g.rotation.y = Math.random() * 6.28;
+  return g;
+}
+function bBench() {
+  const g = new THREE.Group();
+  const wood = stdMat('#7a5433', 0.9);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.62), wood);
+  seat.position.y = 0.55; seat.castShadow = true; g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 0.1), wood);
+  back.position.set(0, 0.85, -0.26); g.add(back);
+  [[-0.8, 0.24], [0.8, 0.24], [-0.8, -0.24], [0.8, -0.24]].forEach(([x, z]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.12), stdMat('#3b2a1c', 0.9));
+    leg.position.set(x, 0.27, z); g.add(leg);
+  });
+  return g;
+}
+function bFence() {
+  const g = new THREE.Group();
+  const wood = stdMat('#8a6642', 0.9);
+  [-0.9, 0, 0.9].forEach(x => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.0, 0.13), wood);
+    post.position.set(x, 0.5, 0); post.castShadow = true; g.add(post);
+  });
+  [0.4, 0.78].forEach(y => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 0.08), wood);
+    rail.position.set(0, y, 0); g.add(rail);
+  });
+  return g;
+}
+function bFlowers() {
+  const g = new THREE.Group();
+  const tints = ['#ff8fa8', '#ffd166', '#c9a7ff', '#8ee6c8', '#ff9f6e'];
+  for (let i = 0; i < 7; i++) {
+    const a = Math.random() * 6.28, r = Math.random() * 0.7;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.32, 4), stdMat('#3f7a4a', 1));
+    stem.position.set(x, 0.16, z); g.add(stem);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6),
+      new THREE.MeshStandardMaterial({ color: tints[i % tints.length], roughness: 0.6,
+        emissive: tints[i % tints.length], emissiveIntensity: 0.25 }));
+    head.position.set(x, 0.34, z); g.add(head);
+  }
+  return g;
+}
+const BUILD_MAKERS = { house: bHouse, lantern: bLantern, tree: bTree, bench: bBench, fence: bFence, flowers: bFlowers };
+function makeBuildMesh(t, o) {
+  const m = (BUILD_MAKERS[t] || bTree)(o && o.c);
+  return m;
+}
+
+S.world.build = Array.isArray(S.world.build) ? S.world.build : [];
+const builtMeshes = [];
+
+function spawnBuild(o) {
+  if (!BUILD_TYPES[o.t]) return null;
+  const g = makeBuildMesh(o.t, o);
+  g.position.set(o.x, 0, o.z);
+  g.rotation.y = o.r || 0;
+  g.userData.build = o;
+  scene.add(g);
+  builtMeshes.push(g);
+  if (o.t === 'lantern') {
+    const glassMat = g.userData.glassMat;
+    const l = { id: 'b_' + builtMeshes.length, zone: 'own', x: o.x, z: o.z, build: true,
+      glassMat, lit: !!o.lit, marker: null, light: null };
+    if (o.lit) glassMat.emissiveIntensity = 0.95;
+    lanterns.push(l);
+    g.userData.lantern = l;
+  }
+  return g;
+}
+S.world.build.forEach(spawnBuild);
+
+const EXCLUDE = [
+  { x: MY_HOUSE.x, z: MY_HOUSE.z, r: 6.0 },
+  ...HOUSES.map(h => ({ x: h.x, z: h.z, r: 6.2 })),
+  { x: 27, z: 15, r: 8.2 },
+  { x: 0, z: 0, r: 3.6 },
+  { x: -2, z: 33, r: 5.0 },
+];
+
+function canPlace(x, z) {
+  const rad = BUILD_TYPES[buildSel].radius;
+  if (Math.hypot(x, z) > BUILD_R) return false;
+  for (const e of EXCLUDE) if (Math.hypot(x - e.x, z - e.z) < e.r) return false;
+  for (const l of lanterns) if (!l.build && Math.hypot(x - l.x, z - l.z) < 1.7) return false;
+  for (const m of builtMeshes) {
+    const o = m.userData.build;
+    if (Math.hypot(x - o.x, z - o.z) < BUILD_TYPES[o.t].radius + rad - 0.5) return false;
+  }
+  return true;
+}
+
+function addBuild(t, x, z, r) {
+  if (S.world.build.length >= BUILD_MAX) { toast('Городок большой. Снеси что-нибудь'); return; }
+  const o = { t, x, z, r: +(+r).toFixed(2) };
+  if (t === 'house') o.c = houseColor;
+  S.world.build.push(o);
+  spawnBuild(o);
+  save();
+  log('build_place', { content_id: t, x: Math.round(x), z: Math.round(z), count: S.world.build.length });
+  if (S.world.build.length === 5) toast('Уже похоже на городок!');
+}
+
+function removeBuild(index) {
+  const o = S.world.build[index];
+  if (!o) return;
+  const g = builtMeshes.find(m => m.userData.build === o);
+  if (g) {
+    const l = g.userData.lantern;
+    if (l) { const i = lanterns.indexOf(l); if (i >= 0) lanterns.splice(i, 1); }
+    scene.remove(g);
+    const bi = builtMeshes.indexOf(g);
+    if (bi >= 0) builtMeshes.splice(bi, 1);
+  }
+  S.world.build.splice(index, 1);
+  save();
+  log('build_remove', { content_id: o.t, count: S.world.build.length });
+}
+
+/* призрак будущей постройки */
+let buildSel = 'house', houseColor = 'mint', ghostRot = 0, eraseMode = false;
+const ghostMat = new THREE.MeshStandardMaterial({
+  color: '#ffc861', emissive: '#ff9d2e', emissiveIntensity: 0.5, roughness: 0.5,
+  transparent: true, opacity: 0.55, depthWrite: false });
+let ghost = null;
+function rebuildGhost() {
+  if (ghost) { scene.remove(ghost); ghost = null; }
+  ghost = makeBuildMesh(buildSel, { c: houseColor });
+  ghost.traverse(m => { if (m.isMesh) { m.material = ghostMat; m.castShadow = false; } });
+  ghost.position.copy(ghostPos);
+  ghost.rotation.y = ghostRot;
+  scene.add(ghost);
+}
+
+const ghostPos = new THREE.Vector3();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+let pointerMoved = false;
+
+function snap(v) { return Math.round(v / BUILD_GRID) * BUILD_GRID; }
+
+function ghostFromPointer(cx, cy) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = new THREE.Vector3();
+  if (!ray.ray.intersectPlane(groundPlane, hit)) return false;
+  ghostPos.set(snap(hit.x), 0, snap(hit.z));
+  pointerMoved = true;
+  return true;
+}
+
+function placeGhost() {
+  if (!ghost) return;
+  const x = ghost.position.x, z = ghost.position.z;
+  if (!canPlace(x, z)) { toast('Здесь не поместится'); return; }
+  addBuild(buildSel, x, z, ghostRot);
+  const ax = x - camera.position.x, az = z - camera.position.z;
+  const len = Math.hypot(ax, az) || 1;
+  const steps = buildSel === 'house' ? 4 : 2;
+  ghostPos.set(
+    snap(x + (ax / len) * BUILD_GRID * steps), 0,
+    snap(z + (az / len) * BUILD_GRID * steps)
+  );
+  ghost.position.copy(ghostPos);
+}
+
+function eraseAt(cx, cy) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObjects(builtMeshes, true);
+  if (!hits.length) { toast('Под пальцем ничего нет'); return; }
+  let g = hits[0].object;
+  while (g && !g.userData.build) g = g.parent;
+  if (!g) return;
+  const idx = S.world.build.indexOf(g.userData.build);
+  if (idx >= 0) { removeBuild(idx); toast('Убрано'); }
+}
+
+function setBuildMode(on) {
+  state.buildMode = on;
+  document.body.classList.toggle('building', on);
+  $('#buildbar').classList.toggle('on', on);
+  $('#btn-build').classList.toggle('on', on);
+  if (on) {
+    if (!ghost) rebuildGhost();
+    log('build_mode', { content_id: 'open' });
+    toast('Стройка: выбери предмет и тапни по земле');
+  } else {
+    if (ghost) { scene.remove(ghost); ghost = null; }
+    eraseMode = false;
+    $('#b-erase').classList.remove('sel');
+    log('build_mode', { content_id: 'close', count: S.world.build.length });
+  }
+}
+
+function buildPalette() {
+  const list = $('#bbar-list');
+  list.innerHTML = '';
+  BUILD_KEYS.forEach(id => {
+    const t = BUILD_TYPES[id];
+    const b = document.createElement('button');
+    b.className = 'bchip' + (id === buildSel ? ' sel' : '');
+    b.dataset.id = id;
+    b.innerHTML = '<span class="ico">' + t.icon + '</span>' + t.name;
+    b.onclick = () => {
+      buildSel = id;
+      eraseMode = false;
+      $('#b-erase').classList.remove('sel');
+      Array.from(list.children).forEach(c => c.classList.toggle('sel', c.dataset.id === id));
+      rebuildGhost();
+      log('build_pick', { content_id: id });
+    };
+    list.appendChild(b);
+  });
+  if (buildSel === 'house') {
+    const b = document.createElement('button');
+    b.className = 'bchip';
+    b.id = 'b-color';
+    b.innerHTML = '<span class="ico">🎨</span>Цвет';
+    b.onclick = () => {
+      const keys = Object.keys(WALL_COLORS);
+      houseColor = keys[(keys.indexOf(houseColor) + 1) % keys.length];
+      rebuildGhost();
+      toast('Цвет домика: ' + WALL_NAMES[houseColor]);
+    };
+    list.appendChild(b);
+  }
+}
+
+$('#btn-build').onclick = () => setBuildMode(!state.buildMode);
+$('#b-done').onclick = () => setBuildMode(false);
+$('#b-rot').onclick = () => { ghostRot = (ghostRot + Math.PI / 12) % (Math.PI * 2); if (ghost) ghost.rotation.y = ghostRot; };
+$('#b-undo').onclick = () => {
+  if (!S.world.build.length) { toast('Пока пусто'); return; }
+  removeBuild(S.world.build.length - 1);
+  toast('Убрали последнее');
+};
+$('#b-erase').onclick = (e) => {
+  eraseMode = !eraseMode;
+  e.currentTarget.classList.toggle('sel', eraseMode);
+  if (eraseMode) toast('Тапни по постройке, чтобы снести');
+};
+$('#b-share').onclick = () => {
+  const code = btoa(S.world.build.map(o => [
+    BUILD_KEYS.indexOf(o.t), Math.round(o.x), Math.round(o.z),
+    Math.round((o.r || 0) * 100), o.c || '-', o.lit ? 1 : 0,
+  ].join('.')).join('|'));
+  const url = location.origin + location.pathname + '#town=' + code;
+  const done = () => toast('Ссылка на городок скопирована');
+  if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => prompt('Скопируй ссылку', url));
+  else prompt('Скопируй ссылку', url);
+  log('build_share', { count: S.world.build.length });
+};
+
+function readTownCode(code) {
+  try {
+    const raw = atob(code);
+    if (!raw) return [];
+    return raw.split('|').map(part => {
+      const p = part.split('.');
+      const t = BUILD_KEYS[+p[0]];
+      if (!t) return null;
+      return { t, x: +p[1], z: +p[2], r: (+p[3] || 0) / 100,
+        c: p[4] === '-' ? undefined : p[4], lit: p[5] === '1' };
+    }).filter(Boolean).slice(0, BUILD_MAX);
+  } catch (e) { return []; }
+}
+function applyTown(objs) {
+  [...S.world.build].forEach((_, i) => removeBuild(S.world.build.length - 1));
+  objs.forEach(o => { S.world.build.push(o); spawnBuild(o); });
+  save();
+  toast('Городок открыт: ' + objs.length + ' построек');
+  log('town_import', { count: objs.length });
+}
+
 /* ---------- жители ---------- */
 const NPC_SPECS = [
   { id: 'bear',    pts: [[-5, -2], [-1, -5], [3, -3], [2, 2], [-3, 3]], speed: 1.5 },
@@ -873,6 +1252,16 @@ const keys = Object.create(null);
 window.addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyE') tryInteract();
+  if (e.code === 'KeyB') setBuildMode(!state.buildMode);
+  if (e.code === 'KeyR' && state.buildMode) {
+    ghostRot = (ghostRot + Math.PI / 12) % (Math.PI * 2);
+    if (ghost) ghost.rotation.y = ghostRot;
+  }
+  if (e.code === 'Escape' && state.buildMode) setBuildMode(false);
+  if ((e.code === 'Backspace' || e.code === 'Delete') && state.buildMode) {
+    e.preventDefault();
+    if (S.world.build.length) removeBuild(S.world.build.length - 1);
+  }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -880,12 +1269,25 @@ window.addEventListener('keyup', e => { keys[e.code] = false; });
 const cam = { yaw: 0.6, pitch: 0.42, dist: 10, target: new THREE.Vector3() };
 let dragging = false, lastX = 0, lastY = 0;
 
+let press = null;
 canvas.addEventListener('pointerdown', e => {
+  press = { x: e.clientX, y: e.clientY, moved: 0 };
   if (e.pointerType === 'touch') return;
   dragging = true; lastX = e.clientX; lastY = e.clientY;
 });
-window.addEventListener('pointerup', () => { dragging = false; });
+window.addEventListener('pointerup', e => {
+  dragging = false;
+  if (!press) return;
+  const tap = press.moved < (e.pointerType === 'touch' ? 14 : 9);
+  press = null;
+  if (!tap || !state.buildMode) return;
+  if (eraseMode) { eraseAt(e.clientX, e.clientY); return; }
+  ghostFromPointer(e.clientX, e.clientY);
+  placeGhost();
+});
 window.addEventListener('pointermove', e => {
+  if (press) press.moved = Math.max(press.moved, Math.hypot(e.clientX - press.x, e.clientY - press.y));
+  if (state.buildMode && !dragging && e.pointerType !== 'touch') ghostFromPointer(e.clientX, e.clientY);
   if (!dragging) return;
   cam.yaw -= (e.clientX - lastX) * 0.005;
   cam.pitch = Math.min(1.15, Math.max(0.12, cam.pitch + (e.clientY - lastY) * 0.004));
@@ -975,6 +1377,16 @@ function collect(l) {
   scene.add(light);
   l.light = light;
 
+  if (l.build) {
+    l.build.lit = true;
+    S.world.coins = (S.world.coins || 0) + 2;
+    log('build_lantern_lit', { x: Math.round(l.x), z: Math.round(l.z) });
+    toast('Свой фонарь светится · +2');
+    save();
+    refreshHud();
+    burst(l.x, 2.75, l.z);
+    return;
+  }
   if (!(S.world.sparks || []).includes(l.id)) {
     S.world.sparks = S.world.sparks || [];
     S.world.sparks.push(l.id);
@@ -1052,6 +1464,11 @@ $('#door-close').onclick = () => $('#door-sheet').classList.remove('on');
 
 /* ---------- взаимодействие ---------- */
 function tryInteract() {
+  if (state.buildMode) {
+    if (eraseMode) { toast('Тапни по постройке, чтобы снести'); return; }
+    placeGhost();
+    return;
+  }
   if (state.near && state.nearType === 'lantern') return collect(state.near);
   if (state.nearType === 'door') return openDoor();
 }
@@ -1152,8 +1569,9 @@ function tick() {
   const targetSpeed = Math.min(1, inLen) * (run ? 9.2 : 5.6);
 
   /* направление относительно камеры */
-  const fwd = new THREE.Vector3(Math.sin(cam.yaw), 0, Math.cos(cam.yaw));
-  const right = new THREE.Vector3(fwd.z, 0, -fwd.x);
+  /* камера стоит со стороны (sin yaw, cos yaw), поэтому «вперёд по экрану» — минус это направление */
+  const fwd = new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
   const dir = new THREE.Vector3()
     .addScaledVector(fwd, -iz)
     .addScaledVector(right, ix);
@@ -1170,6 +1588,8 @@ function tick() {
       ...HOUSES.map(h => ({ x: h.x, z: h.z, r: 4.6 })),
       { x: MY_HOUSE.x, z: MY_HOUSE.z, r: 4.4 },
       ...lanterns.map(l => ({ x: l.x, z: l.z, r: 0.55 })),
+      ...builtMeshes.map(m => ({ x: m.userData.build.x, z: m.userData.build.z,
+        r: BUILD_TYPES[m.userData.build.t].radius * 0.85 })),
     ];
     for (const o of obstacles) {
       const dx = player.position.x - o.x, dz = player.position.z - o.z;
@@ -1228,12 +1648,14 @@ function tick() {
 
   /* ближайший объект */
   let near = null, nearType = null, best = 1e9;
-  for (const l of lanterns) {
-    if (l.lit) continue;
-    const d = Math.hypot(p.x - l.x, p.z - l.z);
-    if (d < 2.6 && d < best) { best = d; near = l; nearType = 'lantern'; }
+  if (!state.buildMode) {
+    for (const l of lanterns) {
+      if (l.lit) continue;
+      const d = Math.hypot(p.x - l.x, p.z - l.z);
+      if (d < 2.6 && d < best) { best = d; near = l; nearType = 'lantern'; }
+    }
+    if (!near && nearDoor()) { nearType = 'door'; }
   }
-  if (!near && nearDoor()) { nearType = 'door'; }
 
   state.near = near;
   state.nearType = nearType;
@@ -1246,8 +1668,34 @@ function tick() {
     prompt.classList.add('on');
     $('#prompt-text').textContent = 'Войти в домик';
     $('#act').textContent = 'Войти';
+  } else if (state.buildMode) {
+    prompt.classList.remove('on');
+    if (isTouch) { $('#act').classList.add('on'); $('#act').textContent = eraseMode ? 'Снести' : 'Поставить'; }
   } else {
     prompt.classList.remove('on');
+    if (isTouch) $('#act').textContent = 'Действие';
+  }
+
+  /* призрак постройки */
+  if (state.buildMode && ghost) {
+    ghost.visible = !eraseMode;
+    const hint = eraseMode ? 'Тапни по постройке, чтобы снести' : 'Тапни по земле, чтобы поставить';
+    if ($('#hint-build').textContent !== hint) $('#hint-build').textContent = hint;
+    if (!pointerMoved) {
+      /* по умолчанию — перед игроком по направлению от камеры */
+      const ax = player.position.x - camera.position.x, az = player.position.z - camera.position.z;
+      const len = Math.hypot(ax, az) || 1;
+      ghostPos.set(
+        snap(player.position.x + (ax / len) * 4.5), 0,
+        snap(player.position.z + (az / len) * 4.5)
+      );
+    }
+    ghost.position.copy(ghostPos);
+    ghost.rotation.y = ghostRot;
+    const ok = canPlace(ghostPos.x, ghostPos.z);
+    ghostMat.color.set(ok ? '#ffc861' : '#ff6b8a');
+    ghostMat.emissive.set(ok ? '#ff9d2e' : '#7a1020');
+    ghostMat.opacity = 0.42 + Math.sin(state.t * 4) * 0.1;
   }
 
   /* «замирание» перед объектом: остановился рядом и не решается */
@@ -1358,7 +1806,21 @@ function tick() {
 }
 
 refreshHud();
+buildPalette();
 log('scene_enter', { content_id: 'town3d' });
+
+const townHash = (location.hash.match(/town=([^&]+)/) || [])[1];
+if (townHash) {
+  const objs = readTownCode(townHash);
+  if (objs.length) {
+    $('#import-text').textContent = 'В ссылке городок из ' + objs.length
+      + ' построек. Открыть его? Твой нынешний заменится.';
+    $('#import-sheet').classList.add('on');
+    const clearHash = () => history.replaceState(null, '', location.pathname + location.search);
+    $('#import-ok').onclick = () => { $('#import-sheet').classList.remove('on'); applyTown(objs); clearHash(); };
+    $('#import-no').onclick = () => { $('#import-sheet').classList.remove('on'); clearHash(); };
+  }
+}
 
 const qs = new URLSearchParams(location.search);
 if (qs.has('at')) {
