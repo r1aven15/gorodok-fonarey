@@ -155,11 +155,16 @@ try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
 
 $('#gate-demo').onclick = () => {
   localStorage.setItem(KEY, JSON.stringify({
+    parent: null,
     child: { name: 'Мила', age: 9 },
     world: {
-      avatar: 'fox', day: 6, coins: 21, sparks: 6, questDone: false, picked: [],
+      avatar: 'fox', day: 6, coins: 21,
+      sparks: ['ember', 'pebble'],
       house: { wall: 'mint', items: ['plant', 'cat'] },
       wallsOwned: ['wood', 'mint'],
+      dailyDone: [], sparkToday: false, lastWasFail: false, recap: null,
+      questDone: false, best: { rhythm: 2, bridge: 2 }, tier: { rhythm: 1, bridge: 1 },
+      npc: { hedgehog: 0, frog: 0 }, lastVisit: null, guests: 0, totalEvents: 0,
     },
     events: [],
     plainGame: false,
