@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Городок Фонарей</title>
+<meta name="theme-color" content="#0b1220">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="sky" aria-hidden="true"></div>
+
+<main id="app">
+
+  <!-- ================= РОДИТЕЛЬ: ВХОД ================= -->
+  <section class="screen" id="s-welcome">
+    <div class="card hero">
+      <div class="hero-lantern" data-icon="lantern"></div>
+      <h1>Городок Фонарей</h1>
+      <p class="lead">Спокойная игра для ребёнка 5–13 лет. Взрослый видит, как ребёнок играет, и что это может значить.</p>
+      <div class="stack">
+        <button class="btn btn-primary" data-go="consent">Я родитель — начать</button>
+        <button class="btn btn-ghost" data-go="child">У меня есть код — играть</button>
+      </div>
+      <p class="tiny">Игра не ставит диагнозов и не лечит. Это не медицинское изделие.</p>
+    </div>
+  </section>
+
+  <!-- ================= СОГЛАСИЕ ================= -->
+  <section class="screen" id="s-consent">
+    <div class="card">
+      <button class="back" data-go="welcome">←</button>
+      <h2>Что игра запоминает</h2>
+      <ul class="checklist">
+        <li><span data-icon="check"></span> Какие фонари зажёг, что выбрал, сколько думал перед выбором</li>
+        <li><span data-icon="check"></span> Сколько длилась игра и когда ребёнок вышел</li>
+        <li><span data-icon="cross"></span> Ни имени, ни фото, ни голоса, ни геолокации, ни контактов</li>
+        <li><span data-icon="cross"></span> Никакой рекламы и передачи данных третьим лицам</li>
+      </ul>
+      <div class="consent">
+        <label><input type="checkbox" id="c1"> Я родитель или опекун ребёнка</label>
+        <label><input type="checkbox" id="c2"> Я понимаю, что игра сохраняет игровые действия</label>
+        <label><input type="checkbox" id="c3"> Я понимаю, что это не диагноз и не лечение</label>
+      </div>
+      <button class="btn btn-primary" id="btn-consent" disabled>Продолжить</button>
+      <p class="tiny">Данные можно удалить в любой момент в кабинете.</p>
+    </div>
+  </section>
+
+  <!-- ================= ПРОФИЛЬ РЕБЁНКА ================= -->
+  <section class="screen" id="s-profile">
+    <div class="card">
+      <button class="back" data-go="consent">←</button>
+      <h2>Профиль ребёнка</h2>
+      <p class="muted">Настоящее имя не нужно — только никнейм.</p>
+      <label class="field">
+        <span>Никнейм</span>
+        <input id="nick" maxlength="16" placeholder="например, Лисёнок" autocomplete="off">
+      </label>
+      <div class="field">
+        <span>Возрастная группа</span>
+        <div class="chips" id="age-chips">
+          <button class="chip" data-age="4-6">4–6</button>
+          <button class="chip" data-age="7-9">7–9</button>
+          <button class="chip" data-age="10-12">10–12</button>
+          <button class="chip" data-age="13+">13+</button>
+        </div>
+      </div>
+      <button class="btn btn-primary" id="btn-create" disabled>Создать профиль</button>
+    </div>
+  </section>
+
+  <!-- ================= КОД ================= -->
+  <section class="screen" id="s-code">
+    <div class="card center">
+      <p class="muted">Код для входа ребёнка</p>
+      <div class="code" id="code-value">0000</div>
+      <p class="tiny">Введите его на планшете или телефоне ребёнка. Код всегда можно посмотреть в кабинете.</p>
+      <div class="stack">
+        <button class="btn btn-primary" data-go="child">Открыть игру</button>
+        <button class="btn btn-ghost" data-go="parent">Кабинет родителя</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ИГРА ================= -->
+  <section class="screen" id="s-child">
+    <header class="topbar">
+      <div class="pill" id="progress-pill">Фонари 0/5</div>
+      <div class="topbar-right">
+        <button class="icon-btn" id="btn-plain" title="Просто игра"><span data-icon="eyeoff"></span></button>
+        <button class="icon-btn" id="btn-exit" title="Выход">&times;</button>
+      </div>
+    </header>
+    <div class="stage" id="stage"></div>
+  </section>
+
+  <!-- ================= КАБИНЕТ ================= -->
+  <section class="screen" id="s-parent">
+    <header class="topbar parent-top">
+      <div class="brand"><span data-icon="lantern"></span> <span>Кабинет</span></div>
+      <div class="tabs">
+        <button class="tab active" data-tab="overview">Обзор</button>
+        <button class="tab" data-tab="pro">Специалисту</button>
+      </div>
+      <button class="icon-btn" id="btn-play" title="Открыть игру">▶</button>
+    </header>
+    <div id="parent-body"></div>
+  </section>
+
+</main>
+
+<div class="toast" id="toast"></div>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
