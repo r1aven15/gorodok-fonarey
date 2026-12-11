@@ -429,7 +429,7 @@ function renderTown() {
   stage.innerHTML = '<div class="town">'
     + (w.recap ? '<div class="recap"><div>' + w.recap.map(l => '<p>' + l + '</p>').join('') + '</div><button class="btn btn-mini" id="recap-ok">Хорошо</button></div>' : '')
     + '<div class="hello"><div class="hello-avatar">' + avatarIcon(w.avatar) + '</div>'
-    + '<div><h2>Привет, ' + state.child.nick + '!</h2>'
+    + '<div><h2>Привет, ' + (state.child.nick || 'друг') + '!</h2>'
     + '<p class="muted">День ' + w.day + ' · горит фонарей: ' + Math.min(6, w.day) + '</p></div></div>'
     + '<div class="town-scene">' + townArt(w) + '<i class="fly f1"></i><i class="fly f2"></i><i class="fly f3"></i></div>'
     + questCard(w)
@@ -1462,7 +1462,7 @@ function renderParent(tab) {
   body.innerHTML = '<div class="wrap">'
     + '<div class="child-head">'
     + '<div class="child-ava">' + avatarIcon(w.avatar || 'fox') + '</div>'
-    + '<div><h2>' + (state.child ? state.child.nick : 'Ребёнок') + '</h2>'
+    + '<div><h2>' + (state.child && state.child.nick ? state.child.nick : 'Ребёнок') + '</h2>'
     + '<p class="muted">' + AGE_LABEL[state.child ? state.child.age : '7-9'] + ' · код ' + (state.child ? state.child.code : '----')
     + ' · «просто игра»: ' + (state.plainGame ? 'вкл' : 'выкл') + '</p></div></div>'
 
