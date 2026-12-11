@@ -156,7 +156,7 @@ try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
 $('#gate-demo').onclick = () => {
   localStorage.setItem(KEY, JSON.stringify({
     parent: null,
-    child: { name: 'Мила', age: 9 },
+    child: { nick: 'Мила', age: '7-9', code: '4821', createdAt: Date.now() },
     world: {
       avatar: 'fox', day: 6, coins: 21,
       sparks: ['ember', 'pebble'],
