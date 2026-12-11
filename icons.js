@@ -67,6 +67,100 @@ const ICONS = {
   cross: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path d="M6 6l12 12M18 6L6 18" stroke="#ff8f8f" stroke-width="3" stroke-linecap="round"/>
   </svg>`,
+
+  coin: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="32" cy="32" r="21" fill="#c98a2a"/>
+    <circle cx="32" cy="32" r="17" fill="#ffc861"/>
+    <path d="M32 20l3.4 8.6L44 32l-8.6 3.4L32 44l-3.4-8.6L20 32l8.6-3.4z" fill="#c98a2a"/>
+  </svg>`,
+
+  leaf: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M52 12C34 12 18 20 14 37c-2 8 2 13 8 15 18 6 30-11 30-40z" fill="#5fc9a4"/>
+    <path d="M18 48C27 38 35 31 45 25" stroke="#2f7a63" stroke-width="2.6" stroke-linecap="round"/>
+  </svg>`,
+
+  lock: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect x="15" y="29" width="34" height="24" rx="6" fill="#7f8ea6"/>
+    <path d="M23 29v-6a9 9 0 0 1 18 0v6" stroke="#7f8ea6" stroke-width="5"/>
+    <circle cx="32" cy="40" r="3.4" fill="#0b1220"/>
+    <path d="M32 43v5" stroke="#0b1220" stroke-width="3" stroke-linecap="round"/>
+  </svg>`,
+
+  cat: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M17 27 13 12l13 8z" fill="#e0a15e"/>
+    <path d="M47 27 51 12 38 20z" fill="#e0a15e"/>
+    <circle cx="32" cy="36" r="18" fill="#f0b878"/>
+    <circle cx="25" cy="34" r="3" fill="#2b1d14"/><circle cx="39" cy="34" r="3" fill="#2b1d14"/>
+    <path d="M29 42h6l-3 3z" fill="#d07a7a"/>
+    <path d="M18 40h8M18 45h8M38 40h8M38 45h8" stroke="#c98a4a" stroke-width="2" stroke-linecap="round"/>
+  </svg>`,
+
+  bridge: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M4 40h56" stroke="#6b7d99" stroke-width="3" stroke-linecap="round"/>
+    <rect x="8" y="34" width="10" height="7" rx="3" fill="#b9c4d6"/>
+    <rect x="22" y="34" width="10" height="7" rx="3" fill="#b9c4d6"/>
+    <rect x="36" y="34" width="10" height="7" rx="3" fill="#b9c4d6"/>
+    <rect x="50" y="34" width="8" height="7" rx="3" fill="#b9c4d6"/>
+    <path d="M10 30c6-8 14-10 22-8s14 6 22 2" stroke="#7ee0c0" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+  </svg>`,
+
+  book: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M8 14h18a6 6 0 0 1 6 6v30a6 6 0 0 0-6-6H8z" fill="#8ea0b8"/>
+    <path d="M56 14H38a6 6 0 0 0-6 6v30a6 6 0 0 1 6-6h18z" fill="#b9c4d6"/>
+  </svg>`,
+
+  feather: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M50 12C34 14 20 26 18 44l-6 8" stroke="#e6d3b3" stroke-width="3" stroke-linecap="round"/>
+    <path d="M50 12c2 14-8 30-24 34-3-12 6-28 24-34Z" fill="#f2e3c9"/>
+    <path d="M46 18 24 40M42 24 30 36" stroke="#c9b48f" stroke-width="2" stroke-linecap="round"/>
+  </svg>`,
+
+  stone: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M10 40c0-10 8-18 20-18s26 6 26 16-10 14-24 14S10 50 10 40Z" fill="#8fa3bd"/>
+    <path d="M18 34c4-6 12-8 18-6" stroke="#c3d2e4" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+  </svg>`,
+
+  key: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="20" cy="22" r="10" stroke="#e3b04b" stroke-width="5"/>
+    <path d="M27 29l20 20M41 43l6-6M47 49l6-6" stroke="#e3b04b" stroke-width="5" stroke-linecap="round"/>
+  </svg>`,
+
+  bell: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M32 10c-9 0-14 7-14 16 0 10-4 12-6 16h40c-2-4-6-6-6-16 0-9-5-16-14-16Z" fill="#e3b04b"/>
+    <rect x="26" y="42" width="12" height="6" rx="3" fill="#b8863f"/>
+    <circle cx="32" cy="52" r="3.5" fill="#b8863f"/>
+    <path d="M32 10V6" stroke="#b8863f" stroke-width="3" stroke-linecap="round"/>
+  </svg>`,
+
+  shell: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M32 52C18 52 10 42 10 32 10 20 20 12 32 12s22 8 22 20c0 10-8 20-22 20Z" fill="#f3c9c0"/>
+    <path d="M32 50V14M22 48 26 16M42 48 38 16M14 40 20 20M50 40 44 20" stroke="#d99f95" stroke-width="2" stroke-linecap="round"/>
+    <path d="M22 52h20" stroke="#d99f95" stroke-width="4" stroke-linecap="round"/>
+  </svg>`,
+
+  acorn: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M18 26h28c0 14-6 24-14 24s-14-10-14-24Z" fill="#c98b52"/>
+    <path d="M16 26c0-8 7-12 16-12s16 4 16 12z" fill="#7a5334"/>
+    <path d="M32 14V7" stroke="#7a5334" stroke-width="3" stroke-linecap="round"/>
+  </svg>`,
+
+  marble: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="32" cy="34" r="20" fill="#9fd6ef"/>
+    <path d="M18 26c6 6 16 8 26 4" stroke="#e8f7ff" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+    <circle cx="25" cy="26" r="4" fill="#fff" opacity=".8"/>
+  </svg>`,
+
+  thread: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M12 46c8-18 18-26 30-30 6-2 10 4 6 8-8 8-18 12-24 22" stroke="#e2607a" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="46" cy="46" r="8" stroke="#e2607a" stroke-width="4"/>
+  </svg>`,
+
+  button: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="32" cy="32" r="20" fill="#7fa8d9"/>
+    <circle cx="32" cy="32" r="14" fill="#9dc0e8"/>
+    <circle cx="26" cy="26" r="2.6" fill="#3f5f86"/><circle cx="38" cy="26" r="2.6" fill="#3f5f86"/>
+    <circle cx="26" cy="38" r="2.6" fill="#3f5f86"/><circle cx="38" cy="38" r="2.6" fill="#3f5f86"/>
+  </svg>`,
 };
 
 const AVATAR_THEME = {

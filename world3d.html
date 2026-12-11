@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>Городок Фонарей — 3D</title>
+<style>
+  :root{--amber:#ffc861;--ink:#eaf0ff;--muted:#93a1bd}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b1220;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+  canvas{display:block;width:100%;height:100%}
+  .pill{background:rgba(12,20,36,.72);border:1px solid rgba(255,255,255,.1);
+    border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;backdrop-filter:blur(8px)}
+  #hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;
+    align-items:flex-start;padding:calc(12px + env(safe-area-inset-top)) 14px 0;pointer-events:none;z-index:5}
+  #hud .pills{display:flex;gap:8px;flex-wrap:wrap}
+  .hud-right{display:flex;gap:8px}
+  #btn-exit,#btn-pets{pointer-events:auto;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.14);
+    background:rgba(12,20,36,.72);color:var(--ink);font-size:18px;line-height:1;cursor:pointer;
+    display:grid;place-items:center}
+  #btn-pets svg{display:block;color:var(--amber)}
+  .pets{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 16px}
+  .pets button{border-radius:16px;border:2px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);
+    color:var(--ink);padding:12px 6px;font-size:12px;font-weight:700;cursor:pointer;transition:.15s}
+  .pets button img{display:block;width:62px;height:62px;margin:0 auto 4px}
+  .pets button:hover{background:rgba(255,255,255,.1)}
+  .pets button.sel{border-color:var(--amber);background:rgba(255,200,97,.14)}
+  #quest{position:fixed;left:14px;top:calc(64px + env(safe-area-inset-top));width:210px;
+    background:rgba(12,20,36,.72);border:1px solid rgba(255,255,255,.1);border-radius:14px;
+    padding:10px 12px;backdrop-filter:blur(8px);z-index:5;pointer-events:none}
+  #quest .q-top{display:flex;justify-content:space-between;font-size:13px;margin-bottom:7px}
+  #quest .q-top span{color:var(--muted)}
+  .q-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+  .q-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffb347,#ffd98a);
+    border-radius:99px;transition:width .35s}
+  #prompt{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);
+    background:rgba(12,20,36,.86);border:1px solid rgba(255,200,97,.45);border-radius:999px;
+    padding:10px 18px;font-size:15px;display:none;align-items:center;gap:10px;z-index:6;
+    box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  #prompt.on{display:flex}
+  #prompt{cursor:pointer}
+  kbd{background:rgba(255,255,255,.14);border-radius:6px;padding:2px 7px;font-family:inherit;font-size:13px}
+  #act{position:fixed;right:18px;bottom:calc(26px + env(safe-area-inset-bottom));width:84px;height:84px;
+    border-radius:50%;border:none;background:linear-gradient(160deg,#ffd07a,#f0a23c);color:#241a08;
+    font-weight:800;font-size:15px;display:none;z-index:6;box-shadow:0 12px 28px rgba(240,162,60,.4)}
+  #act.on{display:block}
+  #joy{position:fixed;left:22px;bottom:calc(26px + env(safe-area-inset-bottom));width:112px;height:112px;
+    border-radius:50%;background:rgba(12,20,36,.5);border:1px solid rgba(255,255,255,.12);z-index:6;
+    display:none;touch-action:none}
+  #joy i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;
+    background:rgba(255,200,97,.85);box-shadow:0 4px 14px rgba(0,0,0,.4)}
+  #toast{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top));transform:translate(-50%,-14px);
+    background:rgba(18,28,48,.95);border:1px solid rgba(255,255,255,.14);border-radius:12px;
+    padding:10px 16px;font-size:14px;opacity:0;transition:.25s;z-index:30;pointer-events:none;max-width:86vw;text-align:center}
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  .sheet{position:fixed;inset:0;background:rgba(4,8,16,.72);display:none;align-items:flex-end;
+    justify-content:center;z-index:10;backdrop-filter:blur(4px)}
+  .sheet.on{display:flex}
+  .sheet-in{width:min(520px,100%);background:#121c30;border:1px solid rgba(255,255,255,.1);
+    border-radius:22px 22px 0 0;padding:20px 20px calc(22px + env(safe-area-inset-bottom))}
+  .sheet-in h2{margin:0 0 6px;font-size:20px}
+  .sheet-in p{margin:0 0 14px;color:var(--muted);font-size:14px;line-height:1.45}
+  .sw{display:flex;gap:10px;margin:0 0 16px}
+  .sw button{flex:1;height:52px;border-radius:14px;border:2px solid transparent;cursor:pointer;font-size:12px;
+    color:#0b1220;font-weight:700}
+  .sw button.sel{border-color:var(--amber);box-shadow:0 0 0 3px rgba(255,200,97,.22)}
+  .sheet-in .btn{width:100%;padding:14px;border-radius:14px;border:none;font-size:16px;font-weight:700;
+    background:linear-gradient(160deg,#ffd07a,#f0a23c);color:#241a08;cursor:pointer}
+  .sheet-in .btn.ghost{background:transparent;color:var(--ink);border:1px solid rgba(255,255,255,.16);margin-top:8px}
+  #err{position:fixed;left:12px;right:12px;bottom:12px;background:#3a1420;border:1px solid #ff6b8a;
+    color:#ffd7e0;padding:10px 12px;border-radius:12px;font:12px/1.4 monospace;display:none;z-index:20;
+    white-space:pre-wrap;max-height:40vh;overflow:auto}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="pills">
+    <span class="pill" id="h-day">День 1</span>
+    <span class="pill" id="h-sparks">✦ 0/12</span>
+    <span class="pill" id="h-coins">● 0</span>
+  </div>
+  <div class="hud-right">
+    <button id="btn-pets" title="Сменить зверька" aria-label="Сменить зверька">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+        <ellipse cx="6.6" cy="9.2" rx="2.2" ry="2.9"/><ellipse cx="12" cy="7" rx="2.3" ry="3"/>
+        <ellipse cx="17.4" cy="9.2" rx="2.2" ry="2.9"/>
+        <path d="M12 12.2c3.3 0 5.6 2.3 5.6 4.6 0 2-1.6 3.2-3.4 3.2-1 0-1.6-.4-2.2-.4s-1.2.4-2.2.4c-1.8 0-3.4-1.2-3.4-3.2 0-2.3 2.3-4.6 5.6-4.6z"/>
+      </svg>
+    </button>
+    <button id="btn-exit" title="Выйти">×</button>
+  </div>
+</div>
+
+<div id="quest">
+  <div class="q-top"><b id="q-title">Зажги 3 фонаря</b><span id="q-num">0/3</span></div>
+  <div class="q-bar"><i id="q-fill"></i></div>
+</div>
+
+<div id="prompt"><kbd>E</kbd><span id="prompt-text">Зажечь фонарь</span></div>
+<button id="act">Зажечь</button>
+<div id="joy"><i id="joy-knob"></i></div>
+<div id="toast"></div>
+
+<div class="sheet" id="door-sheet">
+  <div class="sheet-in">
+    <h2>Твой домик</h2>
+    <p>Стены можно менять. Всё, что куплено в домике, видно снаружи — и тебе, и гостям.</p>
+    <div class="sw" id="sw"></div>
+    <button class="btn" id="door-close">Вернуться в город</button>
+  </div>
+</div>
+
+<div class="sheet" id="pet-sheet">
+  <div class="sheet-in">
+    <h2>Кто ты сегодня?</h2>
+    <p>Выбери зверька — так тебя увидят друзья, когда заглянут в городок.</p>
+    <div class="pets" id="pets"></div>
+    <button class="btn ghost" id="pet-close">Остаться как есть</button>
+  </div>
+</div>
+
+<div class="sheet" id="gate">
+  <div class="sheet-in">
+    <h2>Сначала профиль</h2>
+    <p>3D-городок берёт имя и прогресс из основной игры. Создайте профиль ребёнка — и возвращайтесь.</p>
+    <button class="btn" onclick="location.href='./'">Открыть основную игру</button>
+  </div>
+</div>
+
+<div id="err"></div>
+
+<script type="module">
+import * as THREE from './vendor/three.module.js';
+
+/* ---------- данные: тот же localStorage, что у 2D-игры ---------- */
+const KEY = 'lantern.v2';
+const $ = s => document.querySelector(s);
+const errBox = $('#err');
+const fail = (e) => {
+  errBox.style.display = 'block';
+  errBox.textContent += (e && (e.stack || e.message) ? (e.stack || e.message) : String(e)) + '\n';
+};
+window.addEventListener('error', ev => fail(ev.error || ev.message));
+window.addEventListener('unhandledrejection', ev => fail(ev.reason));
+
+let S = null;
+try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+if (!S || !S.world || !S.child) {
+  $('#gate').classList.add('on');
+  throw new Error('no profile');
+}
+
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const log = (event, props = {}) => {
+  if (S.plainGame) return;
+  S.events = S.events || [];
+  S.events.push(Object.assign({ event, ts: Date.now(), session_id: S.session ? S.session.id : null }, props));
+  if (S.events.length > 8000) S.events.splice(0, S.events.length - 8000);
+  save();
+};
+if (!S.session) {
+  S.session = { id: 's3d_' + Date.now().toString(36), startedAt: Date.now() };
+  save();
+  log('session_start', { app: 'town3d' });
+}
+
+/* ---------- константы мира ---------- */
+const WALL_COLORS = { wood: '#8a6642', mint: '#3f7a63', night: '#2b3350', berry: '#6d3a55' };
+const WALL_NAMES = { wood: 'Дерево', mint: 'Мята', night: 'Ночь', berry: 'Ягода' };
+const AVATAR_COLORS = { fox: '#e2763a', bear: '#a8763f', rabbit: '#e3d8cc', panda: '#eceff5', penguin: '#41536e', owl: '#a3855c' };
+
+const SPARK_IDS = ['ember', 'feather', 'pebble', 'leaf', 'button', 'bell', 'key', 'shell', 'star', 'thread', 'marble', 'acorn'];
+const ZONES = [
+  { id: 'plaza', name: 'Площадь', x: 0, z: 0, r: 15 },
+  { id: 'garden', name: 'Сад', x: -26, z: 14, r: 13 },
+  { id: 'pond', name: 'Пруд', x: 27, z: 15, r: 14 },
+  { id: 'workshop', name: 'Мастерская', x: 31, z: -18, r: 12 },
+  { id: 'hill', name: 'Тихий холм', x: -5, z: -31, r: 15 },
+  { id: 'bridge', name: 'Мост', x: -2, z: 33, r: 12 },
+];
+const LANTERN_SPOTS = [
+  { x: -6, z: 6, zone: 'plaza' }, { x: 7, z: 5, zone: 'plaza' }, { x: 0, z: -8, zone: 'plaza' },
+  { x: -24, z: 9, zone: 'garden' }, { x: -30, z: 20, zone: 'garden' },
+  { x: 25, z: 11, zone: 'pond' }, { x: 31, z: 20, zone: 'pond' },
+  { x: 28, z: -16, zone: 'workshop' }, { x: 35, z: -22, zone: 'workshop' },
+  { x: -7, z: -27, zone: 'hill' }, { x: -1, z: -36, zone: 'hill' },
+  { x: -2, z: 29, zone: 'bridge' },
+];
+const HOUSES = [
+  { x: -34, z: 24, wall: 'mint', rot: 0.6, w: 6, h: 4, d: 5 },
+  { x: 36, z: 22, wall: 'night', rot: -0.6, w: 6, h: 4, d: 5 },
+  { x: 38, z: -26, wall: 'berry', rot: -2.2, w: 7, h: 4.5, d: 5.5 },
+  { x: -10, z: -40, wall: 'wood', rot: 0.1, w: 5, h: 5.5, d: 5 },
+];
+
+/* ---------- рендер ---------- */
+const canvas = $('#c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.3;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0a1020');
+scene.fog = new THREE.Fog('#0d1526', 46, 130);
+
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+
+const hemi = new THREE.HemisphereLight('#5b74a8', '#16202f', 1.5);
+scene.add(hemi);
+scene.add(new THREE.AmbientLight('#26344e', 0.55));
+
+const moonLight = new THREE.DirectionalLight('#c3d6ff', 1.15);
+moonLight.position.set(-40, 60, 30);
+moonLight.castShadow = true;
+moonLight.shadow.mapSize.set(1024, 1024);
+const sc = moonLight.shadow.camera;
+sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 1; sc.far = 200;
+scene.add(moonLight);
+
+/* небо: звёзды + луна */
+(function sky() {
+  const N = 700, pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const a = Math.random() * Math.PI * 2, r = 150 + Math.random() * 60;
+    const y = 25 + Math.random() * 90;
+    pos[i * 3] = Math.cos(a) * r;
+    pos[i * 3 + 1] = y;
+    pos[i * 3 + 2] = Math.sin(a) * r;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: '#cfe0ff', size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.85 })));
+
+  const moon = new THREE.Mesh(new THREE.CircleGeometry(7, 40), new THREE.MeshBasicMaterial({ color: '#f6e9c9' }));
+  moon.position.set(-70, 62, -95);
+  moon.lookAt(0, 0, 0);
+  scene.add(moon);
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(13, 40),
+    new THREE.MeshBasicMaterial({ color: '#f6e9c9', transparent: true, opacity: 0.12 }));
+  halo.position.copy(moon.position).multiplyScalar(1.001);
+  halo.lookAt(0, 0, 0);
+  scene.add(halo);
+})();
+
+/* земля с холмами по краям */
+(function ground() {
+  const g = new THREE.PlaneGeometry(190, 190, 60, 60);
+  g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, cols = [];
+  const c1 = new THREE.Color('#2a4237'), c2 = new THREE.Color('#406b59');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), d = Math.hypot(x, z);
+    const edge = Math.max(0, (d - 42) / 46);
+    const h = Math.pow(edge, 2) * 16 + Math.sin(x * 0.15) * Math.cos(z * 0.13) * 0.3;
+    p.setY(i, h);
+    const c = c1.clone().lerp(c2, 0.5 + 0.5 * Math.sin(x * 0.09 + z * 0.07));
+    cols.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
+  m.receiveShadow = true;
+  scene.add(m);
+})();
+
+/* площадь и дорожки */
+(function plaza() {
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(11.5, 48),
+    new THREE.MeshStandardMaterial({ color: '#5d564c', roughness: 0.95 }));
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.03;
+  disc.receiveShadow = true;
+  scene.add(disc);
+
+  const ring = new THREE.Mesh(new THREE.RingGeometry(11.5, 12.3, 48),
+    new THREE.MeshStandardMaterial({ color: '#6f6759', roughness: 0.9 }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.035;
+  ring.receiveShadow = true;
+  scene.add(ring);
+
+  const roadMat = new THREE.MeshStandardMaterial({ color: '#5a5348', roughness: 0.95 });
+  ZONES.filter(z => z.id !== 'plaza').forEach(z => {
+    const len = Math.hypot(z.x, z.z);
+    const road = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, len), roadMat);
+    road.position.set(z.x / 2, 0.03, z.z / 2);
+    road.rotation.y = Math.atan2(z.x, z.z);
+    road.receiveShadow = true;
+    scene.add(road);
+  });
+})();
+
+/* деревья */
+(function trees() {
+  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.26, 1.6, 6);
+  const crownGeo = new THREE.ConeGeometry(1.5, 3.4, 7);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3527', roughness: 1 });
+  const crownMat = new THREE.MeshStandardMaterial({
+  color: '#356b55', roughness: 1, emissive: new THREE.Color('#122a22'), emissiveIntensity: 1,
+});
+  const N = 90;
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, N);
+  const crowns = new THREE.InstancedMesh(crownGeo, crownMat, N);
+  crowns.castShadow = true;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  let i = 0;
+  while (i < N) {
+    const a = Math.random() * Math.PI * 2, r = 20 + Math.random() * 26;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (ZONES.some(zn => Math.hypot(x - zn.x, z - zn.z) < zn.r * 0.8)) continue;
+    if (HOUSES.some(h => Math.hypot(x - h.x, z - h.z) < 7)) continue;
+    if (Math.hypot(x - 27, z - 15) < 10) continue;
+    if (Math.abs(z - 33) < 4 && Math.abs(x + 2) < 16) continue;
+    const k = 0.75 + Math.random() * 0.9;
+    s.set(k, k, k);
+    m.compose(new THREE.Vector3(x, 0.8 * k, z), q, s);
+    trunks.setMatrixAt(i, m);
+    m.compose(new THREE.Vector3(x, (1.6 + 1.5) * k, z), q, s);
+    crowns.setMatrixAt(i, m);
+    i++;
+  }
+  scene.add(trunks, crowns);
+})();
+
+/* пруд */
+(function pond() {
+  const water = new THREE.Mesh(new THREE.CircleGeometry(6.5, 40),
+    new THREE.MeshStandardMaterial({
+      color: '#2b6a92', roughness: 0.12, metalness: 0.75,
+      emissive: new THREE.Color('#0d2c42'), emissiveIntensity: 1,
+    }));
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(27, 0.05, 15);
+  scene.add(water);
+
+  const rim = new THREE.Mesh(new THREE.RingGeometry(6.5, 7.4, 40),
+    new THREE.MeshStandardMaterial({ color: '#5c574c', roughness: 1 }));
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.set(27, 0.04, 15);
+  rim.receiveShadow = true;
+  scene.add(rim);
+
+  const padMat = new THREE.MeshStandardMaterial({ color: '#2f6b4c', roughness: 1 });
+  for (let i = 0; i < 7; i++) {
+    const a = Math.random() * Math.PI * 2, r = 1.5 + Math.random() * 4;
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(0.42, 12), padMat);
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(27 + Math.cos(a) * r, 0.09, 15 + Math.sin(a) * r);
+    scene.add(pad);
+  }
+})();
+
+/* ручей и мостик в своей зоне */
+(function stream() {
+  const water = new THREE.Mesh(new THREE.BoxGeometry(30, 0.04, 2.8),
+    new THREE.MeshStandardMaterial({ color: '#20445f', roughness: 0.2, metalness: 0.5 }));
+  water.position.set(-2, 0.06, 33);
+  scene.add(water);
+
+  const plankMat = new THREE.MeshStandardMaterial({ color: '#6b4a2f', roughness: 0.9 });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 6.2), plankMat);
+  deck.position.set(-2, 0.1, 33);
+  deck.receiveShadow = true;
+  scene.add(deck);
+
+  [-1.7, 1.7].forEach(x => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 6.2), plankMat);
+    rail.position.set(-2 + x, 0.42, 33);
+    scene.add(rail);
+  });
+  [-2.4, 2.4].forEach(z => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.12), plankMat);
+    post.position.set(-2, 0.72, 33 + z);
+    scene.add(post);
+  });
+})();
+
+/* костёр в центре площади */
+const fire = { light: null, flame: null };
+(function campfire() {
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#5a5f66', roughness: 1 });
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * Math.PI * 2;
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.26), stoneMat);
+    st.position.set(Math.cos(a) * 1.15, 0.16, Math.sin(a) * 1.15);
+    st.rotation.set(Math.random(), Math.random(), Math.random());
+    st.castShadow = true;
+    scene.add(st);
+  }
+  const logMat = new THREE.MeshStandardMaterial({ color: '#4a3122', roughness: 1 });
+  [-0.35, 0.35].forEach(rz => {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.5, 6), logMat);
+    log.rotation.set(Math.PI / 2, 0, rz);
+    log.position.y = 0.16;
+    scene.add(log);
+  });
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.05, 7),
+    new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.92 }));
+  flame.position.y = 0.72;
+  scene.add(flame);
+  const light = new THREE.PointLight('#ff9a3c', 5.5, 26, 2);
+  light.position.set(0, 1.4, 0);
+  scene.add(light);
+  fire.light = light; fire.flame = flame;
+})();
+
+/* мелкие пропсы: колодец, скамейки, указатель, ящики, цветы */
+(function props() {
+  const wood = new THREE.MeshStandardMaterial({ color: '#6b4a2f', roughness: 0.9 });
+  const darkWood = new THREE.MeshStandardMaterial({ color: '#4a3122', roughness: 0.95 });
+  const stone = new THREE.MeshStandardMaterial({ color: '#5f5a52', roughness: 1 });
+
+  /* колодец */
+  const well = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.2, 1.1, 12, 1, true), stone);
+  ring.position.y = 0.55;
+  ring.castShadow = true;
+  well.add(ring);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(1.05, 16),
+    new THREE.MeshStandardMaterial({ color: '#123047', roughness: 0.2, metalness: 0.6 }));
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = 0.85;
+  well.add(water);
+  [-0.95, 0.95].forEach(x => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.6, 0.14), wood);
+    post.position.set(x, 1.5, 0);
+    well.add(post);
+  });
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.7, 4), darkWood);
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = 2.5;
+  roof.castShadow = true;
+  well.add(roof);
+  well.position.set(-8, 0, 6.5);
+  scene.add(well);
+
+  /* скамейки у костра */
+  [[3.6, 2.6, -0.7], [-3.8, 2.2, 2.4]].forEach(([x, z, ry]) => {
+    const bench = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 0.6), wood);
+    seat.position.y = 0.5;
+    seat.castShadow = true;
+    bench.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.5, 0.12), wood);
+    back.position.set(0, 0.82, -0.26);
+    bench.add(back);
+    [-0.85, 0.85].forEach(px => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, 0.5), darkWood);
+      leg.position.set(px, 0.25, 0);
+      bench.add(leg);
+    });
+    bench.position.set(x, 0, z);
+    bench.rotation.y = ry;
+    scene.add(bench);
+  });
+
+  /* указатель */
+  const sign = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.9, 7), darkWood);
+  post.position.y = 1.45;
+  post.castShadow = true;
+  sign.add(post);
+  [[0.55, 1.6, -0.5], [0.25, 2.2, 0.6], [-0.35, 2.6, 1.9]].forEach(([y, , ry]) => {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.34, 0.08), wood);
+    board.position.set(0.7, y, 0);
+    board.rotation.y = ry;
+    sign.add(board);
+  });
+  sign.position.set(6.5, 0, -4.5);
+  scene.add(sign);
+
+  /* ящики у мастерской */
+  [[34.6, -20.5], [35.6, -21.4], [34.9, -21.6]].forEach(([x, z], i) => {
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), wood);
+    crate.position.set(x, 0.45 + (i === 2 ? 0.9 : 0), z);
+    crate.rotation.y = Math.random() * 0.6;
+    crate.castShadow = true;
+    scene.add(crate);
+  });
+
+  /* цветы в саду */
+  const stemMat = new THREE.MeshStandardMaterial({ color: '#3f7d5f', roughness: 1 });
+  const petals = ['#ff8fa3', '#ffd166', '#c9a7ff', '#8fd6ff'];
+  for (let i = 0; i < 40; i++) {
+    const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 9;
+    const x = -26 + Math.cos(a) * r, z = 14 + Math.sin(a) * r;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.34, 4), stemMat);
+    stem.position.set(x, 0.17, z);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5),
+      new THREE.MeshStandardMaterial({ color: petals[i % petals.length], roughness: 0.8, emissive: new THREE.Color(petals[i % petals.length]).multiplyScalar(0.2) }));
+    head.position.set(x, 0.36, z);
+    scene.add(stem, head);
+  }
+})();
+
+/* дома */
+const houseMeshes = [];
+function makeHouse(h) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: WALL_COLORS[h.wall] || '#8a6642', roughness: 0.85 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(h.w, h.h, h.d), bodyMat);
+  body.position.y = h.h / 2;
+  body.castShadow = true; body.receiveShadow = true;
+  g.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(h.w * 0.82, 2.4, 4),
+    new THREE.MeshStandardMaterial({ color: '#5f3a26', roughness: 0.9 }));
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = h.h + 1.2;
+  roof.castShadow = true;
+  g.add(roof);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.3, 0.2),
+    new THREE.MeshStandardMaterial({ color: '#3b2416', roughness: 0.8 }));
+  door.position.set(0, 1.15, h.d / 2 + 0.03);
+  g.add(door);
+
+  const winMat = new THREE.MeshStandardMaterial({ color: '#ffd489', emissive: '#ffae3d', emissiveIntensity: 1.3, roughness: 0.5 });
+  [[-1.5, 2.6], [1.5, 2.6]].forEach(([x, y]) => {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 0.12), winMat);
+    win.position.set(x, y, h.d / 2 + 0.04);
+    g.add(win);
+  });
+
+  g.position.set(h.x, 0, h.z);
+  g.rotation.y = h.rot;
+  scene.add(g);
+  houseMeshes.push({ group: g, bodyMat, h });
+  return g;
+}
+HOUSES.forEach(makeHouse);
+
+/* свой домик — на площади */
+const MY_HOUSE = { x: -12, z: -12, w: 6.4, h: 4.4, d: 5.4 };
+const myHouseGroup = new THREE.Group();
+{
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: WALL_COLORS[S.world.house.wall] || '#8a6642', roughness: 0.85
+  });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(MY_HOUSE.w, MY_HOUSE.h, MY_HOUSE.d), bodyMat);
+  body.position.y = MY_HOUSE.h / 2;
+  body.castShadow = true; body.receiveShadow = true;
+  myHouseGroup.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(MY_HOUSE.w * 0.84, 2.6, 4),
+    new THREE.MeshStandardMaterial({ color: '#6b4227', roughness: 0.9 }));
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = MY_HOUSE.h + 1.3;
+  roof.castShadow = true;
+  myHouseGroup.add(roof);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, 0.2),
+    new THREE.MeshStandardMaterial({ color: '#4a2c18', roughness: 0.8 }));
+  door.position.set(0, 1.2, MY_HOUSE.d / 2 + 0.03);
+  myHouseGroup.add(door);
+
+  const winMat = new THREE.MeshStandardMaterial({ color: '#ffdf9e', emissive: '#ffb347', emissiveIntensity: 1.6, roughness: 0.4 });
+  [[-1.7, 2.9], [1.7, 2.9]].forEach(([x, y]) => {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 0.12), winMat);
+    win.position.set(x, y, MY_HOUSE.d / 2 + 0.04);
+    myHouseGroup.add(win);
+  });
+
+  /* предметы из домика видны снаружи */
+  if ((S.world.house.items || []).includes('plant')) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.26, 0.5, 8),
+      new THREE.MeshStandardMaterial({ color: '#8c5a3c', roughness: 1 }));
+    pot.position.set(-2.6, 0.25, MY_HOUSE.d / 2 + 0.6);
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.52, 10, 8),
+      new THREE.MeshStandardMaterial({ color: '#3f7d5f', roughness: 1 }));
+    bush.position.set(-2.6, 0.85, MY_HOUSE.d / 2 + 0.6);
+    bush.castShadow = true;
+    myHouseGroup.add(pot, bush);
+  }
+  if ((S.world.house.items || []).includes('cat')) {
+    const cat = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8),
+      new THREE.MeshStandardMaterial({ color: '#c98b52', roughness: 1 }));
+    cat.scale.set(1, 0.85, 1.35);
+    cat.position.set(2.5, 0.3, MY_HOUSE.d / 2 + 0.7);
+    cat.castShadow = true;
+    myHouseGroup.add(cat);
+  }
+
+  const porch = new THREE.PointLight('#ffb457', 2.2, 12, 2);
+  porch.position.set(0, 2.6, MY_HOUSE.d / 2 + 0.8);
+  myHouseGroup.add(porch);
+
+  myHouseGroup.position.set(MY_HOUSE.x, 0, MY_HOUSE.z);
+  myHouseGroup.rotation.y = 0.25;
+  scene.add(myHouseGroup);
+}
+const wallMat = myHouseGroup.children[0].material;
+
+/* фонари */
+const lanterns = [];
+const glassGeo = new THREE.SphereGeometry(0.34, 14, 10);
+const poleGeo = new THREE.CylinderGeometry(0.09, 0.12, 2.6, 6);
+const capGeo = new THREE.ConeGeometry(0.4, 0.34, 8);
+LANTERN_SPOTS.forEach((spot, i) => {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(poleGeo, new THREE.MeshStandardMaterial({ color: '#2c3442', roughness: 0.8 }));
+  pole.position.y = 1.3;
+  pole.castShadow = true;
+  g.add(pole);
+
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: '#4d5766', emissive: '#ff9d2e', emissiveIntensity: 0.05, roughness: 0.35, metalness: 0.1
+  });
+  const glass = new THREE.Mesh(glassGeo, glassMat);
+  glass.position.y = 2.75;
+  g.add(glass);
+
+  const cap = new THREE.Mesh(capGeo, new THREE.MeshStandardMaterial({ color: '#39424f', roughness: 0.8 }));
+  cap.position.y = 3.16;
+  g.add(cap);
+
+  g.position.set(spot.x, 0, spot.z);
+  scene.add(g);
+
+  const owned = (S.world.sparks || []).includes(SPARK_IDS[i]);
+
+  /* маркер «сюда можно прийти» */
+  const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0),
+    new THREE.MeshBasicMaterial({ color: '#ffd489', transparent: true, opacity: 0.95 }));
+  marker.position.set(0, 3.9, 0);
+  g.add(marker);
+
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.16, 7, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: '#ffc861', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+  beam.position.y = 5.2;
+  marker.add(beam);
+
+  lanterns.push({
+    id: SPARK_IDS[i], zone: spot.zone, x: spot.x, z: spot.z,
+    glass, glassMat, lit: owned, light: null, index: i, marker,
+  });
+  if (owned) { glassMat.emissiveIntensity = 0.95; marker.visible = false; }
+});
+
+/* ---------- зверьки ---------- */
+const CRITTERS = {
+  fox:     { name: 'Лисёнок',     body: '#e2763a', belly: '#f8e9d8', dark: '#3a2a20', w: 0.30, h: 0.50, headR: 0.29, ears: 'point', tail: 'bushy', snout: 'point' },
+  bear:    { name: 'Медвежонок',  body: '#8a5f37', belly: '#c8a179', dark: '#3b2a1e', w: 0.36, h: 0.46, headR: 0.31, ears: 'round', tail: 'stub',  snout: 'round' },
+  rabbit:  { name: 'Зайка',       body: '#e9e3da', belly: '#fffaf2', dark: '#b9a79b', w: 0.28, h: 0.46, headR: 0.27, ears: 'long',  tail: 'puff',  snout: 'small' },
+  panda:   { name: 'Панда',       body: '#eef1f6', belly: '#ffffff', dark: '#22252b', w: 0.36, h: 0.46, headR: 0.31, ears: 'round-dark', tail: 'stub', snout: 'small', patches: true, darkArms: true, band: true },
+  penguin: { name: 'Пингвин',     body: '#3b4a63', belly: '#f2f5fa', dark: '#2a3344', w: 0.33, h: 0.46, headR: 0.28, ears: 'none',  tail: 'none',  beak: true, bigBelly: true },
+  owl:     { name: 'Сова',        body: '#9b7b52', belly: '#d9c3a0', dark: '#4a3524', w: 0.34, h: 0.46, headR: 0.32, ears: 'tufts', tail: 'none',  bigEyes: true },
+};
+
+function buildCritter(id) {
+  const s = CRITTERS[id] || CRITTERS.fox;
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: s.body, roughness: 0.75,
+    emissive: new THREE.Color(s.body).multiplyScalar(0.14),
+  });
+  const belly = new THREE.MeshStandardMaterial({
+    color: s.belly, roughness: 0.8,
+    emissive: new THREE.Color(s.belly).multiplyScalar(0.07),
+  });
+  const dark = new THREE.MeshStandardMaterial({ color: s.dark, roughness: 0.9 });
+
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(s.w, s.h, 6, 14), mat);
+  body.position.y = 0.95;
+  body.castShadow = true;
+  g.add(body);
+
+  const patch = new THREE.Mesh(new THREE.SphereGeometry(s.w * 0.95, 14, 10), belly);
+  patch.scale.set(s.bigBelly ? 1.05 : 0.85, s.bigBelly ? 1 : 0.9, s.bigBelly ? 0.62 : 0.5);
+  patch.position.set(0, 0.93, s.w * (s.bigBelly ? 0.5 : 0.55));
+  g.add(patch);
+
+  if (s.band) {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(s.w * 1.03, s.w * 1.03, 0.2, 16, 1, true), dark);
+    band.position.y = 1.16;
+    g.add(band);
+  }
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(s.headR, 18, 14), mat);
+  head.position.y = 1.5;
+  head.castShadow = true;
+  g.add(head);
+
+  if (s.beak) {
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.22, 6),
+      new THREE.MeshStandardMaterial({ color: '#f0a23c', roughness: 0.6 }));
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 1.46, s.headR + 0.05);
+    g.add(beak);
+  } else if (s.snout) {
+    const sn = new THREE.Mesh(new THREE.SphereGeometry(s.snout === 'point' ? 0.13 : 0.11, 12, 10), belly);
+    sn.scale.set(1, 0.8, 1.25);
+    sn.position.set(0, 1.43, s.headR * 0.85);
+    g.add(sn);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), dark);
+    nose.position.set(0, 1.46, s.headR * 1.12);
+    g.add(nose);
+  }
+
+  const earY = 1.5 + s.headR * 0.82;
+  const earX = s.headR * 0.62;
+  if (s.ears === 'point') {
+    [-1, 1].forEach(k => {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 6), mat);
+      ear.position.set(k * earX, earY + 0.06, 0);
+      ear.rotation.z = -k * 0.18;
+      g.add(ear);
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.18, 6), belly);
+      inner.position.set(k * earX, earY + 0.04, 0.03);
+      inner.rotation.z = -k * 0.18;
+      g.add(inner);
+    });
+  } else if (s.ears === 'long') {
+    [-1, 1].forEach(k => {
+      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.42, 4, 8), mat);
+      ear.position.set(k * 0.13, earY + 0.22, -0.02);
+      ear.rotation.z = -k * 0.12;
+      g.add(ear);
+    });
+  } else if (s.ears === 'tufts') {
+    [-1, 1].forEach(k => {
+      const t = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.18, 5), dark);
+      t.position.set(k * earX, earY + 0.04, 0);
+      t.rotation.z = -k * 0.35;
+      g.add(t);
+    });
+  } else if (s.ears === 'round' || s.ears === 'round-dark') {
+    [-1, 1].forEach(k => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), s.ears === 'round-dark' ? dark : mat);
+      ear.position.set(k * earX, earY, 0);
+      g.add(ear);
+    });
+  }
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#12161f' });
+  [-1, 1].forEach(k => {
+    if (s.patches) {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), dark);
+      p.scale.set(1, 1.15, 0.5);
+      p.position.set(k * 0.11, 1.55, s.headR * 0.78);
+      g.add(p);
+    }
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(s.bigEyes ? 0.06 : 0.045, 10, 8), eyeMat);
+    eye.position.set(k * (s.bigEyes ? 0.11 : 0.1), 1.54, s.headR * 0.9);
+    g.add(eye);
+  });
+
+  const arms = [-1, 1].map(k => {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.32, 4, 8), (s.beak || s.darkArms) ? dark : mat);
+    arm.position.set(k * (s.w + 0.08), 1.02, 0);
+    arm.rotation.z = k * 0.12;
+    arm.castShadow = true;
+    g.add(arm);
+    return arm;
+  });
+
+  const legs = [-1, 1].map(k => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.44, 0.17), dark);
+    leg.position.set(k * 0.12, 0.22, 0);
+    leg.castShadow = true;
+    g.add(leg);
+    return leg;
+  });
+
+  if (s.tail === 'bushy') {
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.62, 8), mat);
+    tail.rotation.x = -Math.PI / 2.4;
+    tail.position.set(0, 0.92, -(s.w + 0.26));
+    tail.castShadow = true;
+    g.add(tail);
+  } else if (s.tail === 'stub') {
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), mat);
+    tail.position.set(0, 0.86, -(s.w + 0.14));
+    g.add(tail);
+  } else if (s.tail === 'puff') {
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), belly);
+    tail.position.set(0, 0.82, -(s.w + 0.16));
+    g.add(tail);
+  }
+
+  return { group: g, body, head, arms, legs };
+}
+
+/* игрок */
+const player = new THREE.Group();
+const avatarRoot = new THREE.Group();
+player.add(avatarRoot);
+let A = null;
+
+const blob = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20),
+  new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.28 }));
+blob.rotation.x = -Math.PI / 2;
+blob.position.y = 0.02;
+player.add(blob);
+
+const playerLight = new THREE.PointLight('#ffcf8a', 3.4, 20, 2);
+playerLight.position.set(0, 1.4, 0);
+player.add(playerLight);
+
+player.position.set(0, 0, 8);
+scene.add(player);
+
+/* светлячок-спутник */
+const pet = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8),
+  new THREE.MeshBasicMaterial({ color: '#ffe6a3' }));
+const petLight = new THREE.PointLight('#ffd98a', 1.1, 6, 2);
+pet.add(petLight);
+scene.add(pet);
+
+function setAvatar(id, opts) {
+  opts = opts || {};
+  const spec = CRITTERS[id] ? id : 'fox';
+  avatarRoot.clear();
+  A = buildCritter(spec);
+  avatarRoot.add(A.group);
+  S.world.avatar = spec;
+  if (!opts.silent) {
+    save();
+    log('avatar_change', { content_id: spec });
+    toast('Теперь ты ' + CRITTERS[spec].name);
+  }
+  markPicker();
+}
+setAvatar(S.world.avatar || 'fox', { silent: true });
+
+/* ---------- жители ---------- */
+const NPC_SPECS = [
+  { id: 'bear',    pts: [[-5, -2], [-1, -5], [3, -3], [2, 2], [-3, 3]], speed: 1.5 },
+  { id: 'rabbit',  pts: [[19, 8], [23, 12], [22, 18], [17, 16]], speed: 2.1 },
+  { id: 'penguin', pts: [[11, -14], [15, -18], [19, -14], [14, -10]], speed: 1.7 },
+  { id: 'owl',     pts: [[-9, -26], [-3, -30], [-6, -34]], speed: 1.3 },
+];
+const npcs = NPC_SPECS.map(spec => {
+  const built = buildCritter(spec.id);
+  built.group.position.set(spec.pts[0][0], 0, spec.pts[0][1]);
+  scene.add(built.group);
+  return { spec, built, target: 1, wait: Math.random() * 2, phase: Math.random() * 6 };
+});
+
+/* ---------- управление ---------- *//* ---------- управление ---------- */
+const keys = Object.create(null);
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyE') tryInteract();
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+const cam = { yaw: 0.6, pitch: 0.42, dist: 10, target: new THREE.Vector3() };
+let dragging = false, lastX = 0, lastY = 0;
+
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch') return;
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('pointerup', () => { dragging = false; });
+window.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  cam.yaw -= (e.clientX - lastX) * 0.005;
+  cam.pitch = Math.min(1.15, Math.max(0.12, cam.pitch + (e.clientY - lastY) * 0.004));
+  lastX = e.clientX; lastY = e.clientY;
+});
+canvas.addEventListener('wheel', e => {
+  cam.dist = Math.min(18, Math.max(5.5, cam.dist + Math.sign(e.deltaY) * 1.1));
+  e.preventDefault();
+}, { passive: false });
+
+/* тач: джойстик слева, вращение камеры справа */
+const joy = $('#joy'), knob = $('#joy-knob');
+const isTouch = matchMedia('(pointer: coarse)').matches;
+if (isTouch) { joy.style.display = 'block'; $('#act').classList.add('on'); }
+let joyVec = { x: 0, y: 0 }, joyId = null;
+
+joy.addEventListener('pointerdown', e => { joyId = e.pointerId; joy.setPointerCapture(joyId); moveJoy(e); });
+joy.addEventListener('pointermove', e => { if (e.pointerId === joyId) moveJoy(e); });
+joy.addEventListener('pointerup', () => { joyId = null; joyVec = { x: 0, y: 0 }; knob.style.transform = ''; });
+
+function moveJoy(e) {
+  const r = joy.getBoundingClientRect();
+  let dx = e.clientX - (r.left + r.width / 2);
+  let dy = e.clientY - (r.top + r.height / 2);
+  const max = r.width / 2 - 12;
+  const d = Math.hypot(dx, dy) || 1;
+  if (d > max) { dx = dx / d * max; dy = dy / d * max; }
+  knob.style.transform = `translate(${dx}px,${dy}px)`;
+  joyVec = { x: dx / max, y: dy / max };
+}
+
+let camTouch = null;
+canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') camTouch = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointermove', e => {
+  if (!camTouch || e.pointerId !== camTouch.id) return;
+  cam.yaw -= (e.clientX - camTouch.x) * 0.006;
+  cam.pitch = Math.min(1.15, Math.max(0.12, cam.pitch + (e.clientY - camTouch.y) * 0.005));
+  camTouch.x = e.clientX; camTouch.y = e.clientY;
+});
+canvas.addEventListener('pointerup', () => { camTouch = null; });
+canvas.addEventListener('pointercancel', () => { camTouch = null; });
+
+/* ---------- состояние игры ---------- */
+const state = {
+  t: 0,
+  vel: new THREE.Vector2(),
+  speed: 0,
+  walkPhase: 0,
+  distance: 0,
+  zonesSeen: new Set(),
+  zoneEnteredAt: Date.now(),
+  questCount: 0,
+  questDone: false,
+  near: null,
+  nearType: null,
+  stopTimer: 0,
+  stopLoggedFor: null,
+  statsAt: Date.now(),
+  idleMs: 0,
+};
+
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('on'), 2200);
+}
+
+function refreshHud() {
+  $('#h-day').textContent = 'День ' + (S.world.day || 1);
+  $('#h-sparks').textContent = '✦ ' + (S.world.sparks || []).length + '/' + SPARK_IDS.length;
+  $('#h-coins').textContent = '● ' + (S.world.coins || 0);
+  const need = 3, done = Math.min(need, state.questCount);
+  $('#q-title').textContent = state.questDone ? 'Задание дня выполнено' : 'Зажги 3 фонаря';
+  $('#q-num').textContent = state.questDone ? 'готово' : done + '/' + need;
+  $('#q-fill').style.width = (state.questDone ? 100 : done / need * 100) + '%';
+}
+
+function collect(l) {
+  if (l.lit) return;
+  l.lit = true;
+  l.glassMat.emissiveIntensity = 1.0;
+  if (l.marker) l.marker.visible = false;
+  const light = new THREE.PointLight('#ffb347', 3.2, 14, 2);
+  light.position.set(l.x, 2.75, l.z);
+  scene.add(light);
+  l.light = light;
+
+  if (!(S.world.sparks || []).includes(l.id)) {
+    S.world.sparks = S.world.sparks || [];
+    S.world.sparks.push(l.id);
+    S.world.coins = (S.world.coins || 0) + 3;
+  }
+  state.questCount += 1;
+  log('lantern_collect', {
+    content_id: l.id, zone: l.zone,
+    t_since_zone_enter_ms: Date.now() - state.zoneEnteredAt,
+    distance_walked: Math.round(state.distance),
+    quest_count: state.questCount,
+  });
+
+  if (state.questCount >= 3 && !state.questDone) {
+    state.questDone = true;
+    S.world.coins = (S.world.coins || 0) + 5;
+    S.world.questDone = true;
+    log('quest_claimed', { content_id: 'daily_quest_3d', coins: 5 });
+    toast('Задание дня: +5 огоньков');
+  } else {
+    toast('Фонарь зажжён · +3');
+  }
+  save();
+  refreshHud();
+  burst(l.x, 2.75, l.z);
+}
+
+/* искры при зажигании */
+const bursts = [];
+const sparkGeo = new THREE.SphereGeometry(0.055, 6, 6);
+function burst(x, y, z) {
+  for (let i = 0; i < 14; i++) {
+    const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: '#ffd489', transparent: true }));
+    m.position.set(x, y, z);
+    scene.add(m);
+    bursts.push({
+      m, life: 1,
+      v: new THREE.Vector3((Math.random() - 0.5) * 3, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 3),
+    });
+  }
+}
+
+/* ---------- двери ---------- */
+function nearDoor() {
+  const p = player.position;
+  const d = Math.hypot(p.x - MY_HOUSE.x, p.z - MY_HOUSE.z);
+  return d < 5.2;
+}
+
+/* ---------- лист обоев ---------- */
+function openDoor() {
+  const owned = S.world.wallsOwned || ['wood'];
+  const sw = $('#sw');
+  sw.innerHTML = '';
+  Object.keys(WALL_COLORS).forEach(id => {
+    const b = document.createElement('button');
+    b.style.background = WALL_COLORS[id];
+    b.textContent = WALL_NAMES[id];
+    if ((S.world.house.wall || 'wood') === id) b.classList.add('sel');
+    b.onclick = () => {
+      if (!owned.includes(id)) { toast('Эти обои ещё не куплены'); return; }
+      S.world.house.wall = id;
+      wallMat.color.set(WALL_COLORS[id]);
+      log('customization_saved', { content_id: 'house', wall: id, app: 'town3d' });
+      save();
+      Array.from(sw.children).forEach(c => c.classList.remove('sel'));
+      b.classList.add('sel');
+    };
+    sw.appendChild(b);
+  });
+  $('#door-sheet').classList.add('on');
+  log('door_enter', { content_id: 'house' });
+}
+$('#door-close').onclick = () => $('#door-sheet').classList.remove('on');
+
+/* ---------- взаимодействие ---------- */
+function tryInteract() {
+  if (state.near && state.nearType === 'lantern') return collect(state.near);
+  if (state.nearType === 'door') return openDoor();
+}
+/* выбор зверька */
+const previewCache = {};
+function critterPreview(id) {
+  if (previewCache[id]) return previewCache[id];
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setSize(128, 128);
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight('#c6d8ff', '#2a3346', 1.7));
+  const dl = new THREE.DirectionalLight('#fff2d6', 1.5);
+  dl.position.set(2, 3.4, 3.6);
+  sc.add(dl);
+  const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+  cam.position.set(0.6, 1.75, 3.5);
+  cam.lookAt(0, 1.02, 0);
+  const built = buildCritter(id);
+  built.group.rotation.y = 0.42;
+  sc.add(built.group);
+  r.render(sc, cam);
+  previewCache[id] = r.domElement.toDataURL('image/png');
+  r.dispose();
+  return previewCache[id];
+}
+function markPicker() {
+  const box = $('#pets');
+  if (!box) return;
+  Array.from(box.children).forEach(c => c.classList.toggle('sel', c.dataset.id === (S.world.avatar || 'fox')));
+}
+function buildPicker() {
+  const box = $('#pets');
+  box.innerHTML = '';
+  Object.keys(CRITTERS).forEach(id => {
+    const b = document.createElement('button');
+    b.dataset.id = id;
+    const img = document.createElement('img');
+    img.src = critterPreview(id);
+    img.alt = CRITTERS[id].name;
+    b.appendChild(img);
+    b.appendChild(document.createTextNode(CRITTERS[id].name));
+    b.onclick = () => { setAvatar(id); closePets(); };
+    box.appendChild(b);
+  });
+}
+function openPets() {
+  buildPicker();
+  markPicker();
+  $('#pet-sheet').classList.add('on');
+  log('pets_opened', { content_id: 'picker' });
+}
+function closePets() {
+  $('#pet-sheet').classList.remove('on');
+  if (!S.world.picked3d) { S.world.picked3d = true; save(); }
+}
+$('#btn-pets').onclick = openPets;
+$('#pet-close').onclick = closePets;
+if (!S.world.picked3d) setTimeout(openPets, 1100);
+
+$('#act').onclick = tryInteract;
+$('#prompt').onclick = tryInteract;
+$('#btn-exit').onclick = () => {
+  log('session_end', { duration_ms: Date.now() - S.session.startedAt, app: 'town3d' });
+  S.session = null; save();
+  location.href = './';
+};
+
+/* ---------- цикл ---------- */
+const clock = new THREE.Clock();
+const tmpV = new THREE.Vector3();
+const CAM_MIN = 3.6, WORLD_R = 44;
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+function tick() {
+  const dt = Math.min(0.05, clock.getDelta());
+  state.t += dt;
+
+  /* ввод */
+  let ix = 0, iz = 0;
+  if (keys.KeyW || keys.ArrowUp) iz -= 1;
+  if (keys.KeyS || keys.ArrowDown) iz += 1;
+  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+  if (keys.KeyD || keys.ArrowRight) ix += 1;
+  ix += joyVec.x; iz += joyVec.y;
+  const inLen = Math.hypot(ix, iz);
+  if (inLen > 1) { ix /= inLen; iz /= inLen; }
+
+  const run = keys.ShiftLeft || keys.ShiftRight || (inLen > 0.85 && isTouch);
+  const targetSpeed = Math.min(1, inLen) * (run ? 9.2 : 5.6);
+
+  /* направление относительно камеры */
+  const fwd = new THREE.Vector3(Math.sin(cam.yaw), 0, Math.cos(cam.yaw));
+  const right = new THREE.Vector3(fwd.z, 0, -fwd.x);
+  const dir = new THREE.Vector3()
+    .addScaledVector(fwd, -iz)
+    .addScaledVector(right, ix);
+  if (dir.lengthSq() > 0) dir.normalize();
+
+  state.speed += (targetSpeed - state.speed) * Math.min(1, dt * 9);
+  if (state.speed > 0.02 && dir.lengthSq() > 0) {
+    const step = dir.clone().multiplyScalar(state.speed * dt);
+    const before = player.position.clone();
+    player.position.add(step);
+
+    /* коллизии: дома и фонари */
+    const obstacles = [
+      ...HOUSES.map(h => ({ x: h.x, z: h.z, r: 4.6 })),
+      { x: MY_HOUSE.x, z: MY_HOUSE.z, r: 4.4 },
+      ...lanterns.map(l => ({ x: l.x, z: l.z, r: 0.55 })),
+    ];
+    for (const o of obstacles) {
+      const dx = player.position.x - o.x, dz = player.position.z - o.z;
+      const d = Math.hypot(dx, dz);
+      if (d < o.r && d > 0.0001) {
+        player.position.x = o.x + dx / d * o.r;
+        player.position.z = o.z + dz / d * o.r;
+      }
+    }
+
+    /* граница мира */
+    const rr = Math.hypot(player.position.x, player.position.z);
+    if (rr > WORLD_R) {
+      player.position.x *= WORLD_R / rr;
+      player.position.z *= WORLD_R / rr;
+    }
+
+    const moved = player.position.distanceTo(before);
+    state.distance += moved;
+
+    /* поворот персонажа */
+    const targetYaw = Math.atan2(dir.x, dir.z);
+    let dy = targetYaw - player.rotation.y;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    player.rotation.y += dy * Math.min(1, dt * 12);
+
+    /* анимация шага */
+    state.walkPhase += dt * (state.speed * 1.5);
+    const swing = Math.sin(state.walkPhase) * 0.5 * Math.min(1, state.speed / 4);
+    A.legs[0].rotation.x = swing;
+    A.legs[1].rotation.x = -swing;
+    A.arms[0].rotation.x = -swing * 0.8;
+    A.arms[1].rotation.x = swing * 0.8;
+    A.body.position.y = 0.95 + Math.abs(Math.sin(state.walkPhase)) * 0.05;
+    A.head.position.y = 1.5 + Math.abs(Math.sin(state.walkPhase)) * 0.05;
+  } else {
+    A.legs[0].rotation.x *= 0.85;
+    A.legs[1].rotation.x *= 0.85;
+    A.arms[0].rotation.x *= 0.85;
+    A.arms[1].rotation.x *= 0.85;
+    A.body.position.y += (0.95 - A.body.position.y) * 0.2;
+    A.head.position.y += (1.5 - A.head.position.y) * 0.2;
+    state.idleMs += dt * 1000;
+  }
+
+  /* зоны */
+  const p = player.position;
+  const zone = ZONES.find(z => Math.hypot(p.x - z.x, p.z - z.z) < z.r);
+  if (zone && !state.zonesSeen.has(zone.id)) {
+    state.zonesSeen.add(zone.id);
+    state.zoneEnteredAt = Date.now();
+    log('zone_enter', { zone: zone.id, zone_name: zone.name, distance_walked: Math.round(state.distance) });
+    toast('Ты в месте: ' + zone.name);
+  }
+
+  /* ближайший объект */
+  let near = null, nearType = null, best = 1e9;
+  for (const l of lanterns) {
+    if (l.lit) continue;
+    const d = Math.hypot(p.x - l.x, p.z - l.z);
+    if (d < 2.6 && d < best) { best = d; near = l; nearType = 'lantern'; }
+  }
+  if (!near && nearDoor()) { nearType = 'door'; }
+
+  state.near = near;
+  state.nearType = nearType;
+  const prompt = $('#prompt');
+  if (nearType === 'lantern') {
+    prompt.classList.add('on');
+    $('#prompt-text').textContent = 'Зажечь фонарь';
+    $('#act').textContent = 'Зажечь';
+  } else if (nearType === 'door') {
+    prompt.classList.add('on');
+    $('#prompt-text').textContent = 'Войти в домик';
+    $('#act').textContent = 'Войти';
+  } else {
+    prompt.classList.remove('on');
+  }
+
+  /* «замирание» перед объектом: остановился рядом и не решается */
+  const key = nearType === 'lantern' ? 'lantern:' + near.id : nearType === 'door' ? 'door' : null;
+  if (key && state.speed < 0.4) {
+    state.stopTimer += dt;
+    if (state.stopTimer > 1.4 && state.stopLoggedFor !== key) {
+      state.stopLoggedFor = key;
+      log('hesitation', { content_id: key, ms: Math.round(state.stopTimer * 1000) });
+    }
+  } else {
+    state.stopTimer = 0;
+    if (!key) state.stopLoggedFor = null;
+  }
+
+  /* маркеры покачиваются */
+  lanterns.forEach((l, i) => {
+    if (!l.marker || !l.marker.visible) return;
+    l.marker.position.y = 3.9 + Math.sin(state.t * 2 + i) * 0.16;
+    l.marker.rotation.y += dt * 1.8;
+  });
+
+  /* пульсация ближайшего фонаря */
+  lanterns.forEach((l, i) => {
+    if (l.lit) { l.glassMat.emissiveIntensity = 0.95 + Math.sin(state.t * 2 + i) * 0.08; return; }
+    const d = Math.hypot(p.x - l.x, p.z - l.z);
+    const k = d < 6 ? (1 - d / 6) : 0;
+    l.glassMat.emissiveIntensity = k * (0.5 + Math.sin(state.t * 4) * 0.12);
+  });
+
+  /* жители гуляют */
+  npcs.forEach(n => {
+    const g = n.built.group;
+    if (n.wait > 0) {
+      n.wait -= dt;
+      n.built.legs[0].rotation.x *= 0.9;
+      n.built.legs[1].rotation.x *= 0.9;
+      return;
+    }
+    const [tx, tz] = n.spec.pts[n.target];
+    const dx = tx - g.position.x, dz = tz - g.position.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.25) {
+      n.target = (n.target + 1) % n.spec.pts.length;
+      n.wait = 1 + Math.random() * 2.4;
+      return;
+    }
+    const sp = n.spec.speed * dt / d;
+    g.position.x += dx * sp;
+    g.position.z += dz * sp;
+    g.rotation.y = Math.atan2(dx, dz);
+    n.phase += dt * n.spec.speed * 3.4;
+    const sw = Math.sin(n.phase) * 0.45;
+    n.built.legs[0].rotation.x = sw;
+    n.built.legs[1].rotation.x = -sw;
+    n.built.arms[0].rotation.x = -sw * 0.7;
+    n.built.arms[1].rotation.x = sw * 0.7;
+  });
+
+  /* светлячок-спутник */
+  const t = state.t;
+  pet.position.set(
+    p.x + Math.cos(t * 1.3) * 0.85,
+    1.55 + Math.sin(t * 2.2) * 0.22,
+    p.z + Math.sin(t * 1.3) * 0.85
+  );
+
+  /* камера */
+  cam.target.lerp(tmpV.set(p.x, 1.25, p.z), Math.min(1, dt * 8));
+  const cx = cam.target.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
+  const cy = cam.target.y + Math.sin(cam.pitch) * cam.dist;
+  const cz = cam.target.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
+  camera.position.lerp(tmpV.set(cx, cy, cz), Math.min(1, dt * 9));
+  camera.lookAt(cam.target);
+
+  /* огонь костра */
+  if (fire.flame) {
+    const k = 0.92 + Math.sin(state.t * 11) * 0.06 + Math.sin(state.t * 23) * 0.04;
+    fire.flame.scale.set(1, k, 1);
+    fire.flame.rotation.y += dt * 1.6;
+    fire.light.intensity = 5.2 + Math.sin(state.t * 9) * 0.7;
+  }
+
+  /* частицы */
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const b = bursts[i];
+    b.life -= dt * 0.9;
+    if (b.life <= 0) { scene.remove(b.m); b.m.material.dispose(); bursts.splice(i, 1); continue; }
+    b.v.y -= dt * 4.5;
+    b.m.position.addScaledVector(b.v, dt);
+    b.m.material.opacity = Math.max(0, b.life);
+  }
+
+  /* телеметрия: сводка по движению раз в 30 с */
+  if (Date.now() - state.statsAt > 30000) {
+    log('move_stats', {
+      distance_m: Math.round(state.distance),
+      zones_seen: state.zonesSeen.size,
+      idle_ms: Math.round(state.idleMs),
+      avg_speed: +(state.distance / Math.max(1, (Date.now() - state.statsAt) / 1000)).toFixed(2),
+      lanterns_lit: lanterns.filter(l => l.lit).length,
+    });
+    state.statsAt = Date.now();
+  }
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+
+refreshHud();
+log('scene_enter', { content_id: 'town3d' });
+
+const qs = new URLSearchParams(location.search);
+if (qs.has('at')) {
+  const [ax, az] = qs.get('at').split(',').map(Number);
+  if (Number.isFinite(ax) && Number.isFinite(az)) player.position.set(ax, 0, az);
+}
+if (qs.has('smoke')) {
+  setTimeout(() => {
+    const l = lanterns.find(x => !x.lit) || lanterns[0];
+    player.position.set(l.x, 0, l.z + 1.8);
+    collect(l);
+  }, 900);
+}
+window.addEventListener('beforeunload', () => {
+  log('session_end', { duration_ms: Date.now() - S.session.startedAt, app: 'town3d' });
+});
+tick();
+</script>
+</body>
+</html>

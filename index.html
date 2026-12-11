@@ -21,6 +21,7 @@
       <div class="stack">
         <button class="btn btn-primary" data-go="consent">Я родитель — начать</button>
         <button class="btn btn-ghost" data-go="child">У меня есть код — играть</button>
+        <a class="btn btn-ghost" href="world3d.html">3D-городок · бета</a>
       </div>
       <p class="tiny">Игра не ставит диагнозов и не лечит. Это не медицинское изделие.</p>
     </div>
@@ -86,13 +87,21 @@
   <!-- ================= ИГРА ================= -->
   <section class="screen" id="s-child">
     <header class="topbar">
-      <div class="pill" id="progress-pill">Фонари 0/5</div>
+      <div class="pill" id="pill-day">День 1</div>
       <div class="topbar-right">
+        <div class="pill pill-ico" id="pill-coins"></div>
+        <div class="pill pill-ico" id="pill-sparks"></div>
         <button class="icon-btn" id="btn-plain" title="Просто игра"><span data-icon="eyeoff"></span></button>
+        <a class="icon-btn" id="btn-3d" href="world3d.html" title="3D-городок">3D</a>
         <button class="icon-btn" id="btn-exit" title="Выход">&times;</button>
       </div>
     </header>
     <div class="stage" id="stage"></div>
+  </section>
+
+  <!-- ================= ГОСТЬ ПО ОТКРЫТКЕ ================= -->
+  <section class="screen" id="s-visit">
+    <div class="stage" id="visit-stage"></div>
   </section>
 
   <!-- ================= КАБИНЕТ ================= -->
