@@ -181,6 +181,7 @@
 
 <div id="err"></div>
 
+<script src="core.js"></script>
 <script type="module">
 import * as THREE from './vendor/three.module.js';
 
@@ -1007,6 +1008,24 @@ function makeBuildMesh(t, o) {
 S.world.build = Array.isArray(S.world.build) ? S.world.build : [];
 const builtMeshes = [];
 
+/* Сетка препятствий. Список собирается только при изменении мира
+   (поставили/снесли постройку), а не 60 раз в секунду. */
+const obstacleGrid = new LanternCore.ObstacleGrid(6);
+let obstaclesDirty = true;
+
+function rebuildObstacles() {
+  const list = [];
+  for (const h of HOUSES) list.push({ x: h.x, z: h.z, r: 4.6 });
+  list.push({ x: MY_HOUSE.x, z: MY_HOUSE.z, r: 4.4 });
+  for (const l of lanterns) list.push({ x: l.x, z: l.z, r: 0.55 });
+  for (const m of builtMeshes) {
+    const b = m.userData.build;
+    list.push({ x: b.x, z: b.z, r: BUILD_TYPES[b.t].radius * 0.85 });
+  }
+  obstacleGrid.build(list);
+  obstaclesDirty = false;
+}
+
 function spawnBuild(o) {
   if (!BUILD_TYPES[o.t]) return null;
   const g = makeBuildMesh(o.t, o);
@@ -1015,6 +1034,7 @@ function spawnBuild(o) {
   g.userData.build = o;
   scene.add(g);
   builtMeshes.push(g);
+  obstaclesDirty = true;
   if (o.t === 'lantern') {
     const glassMat = g.userData.glassMat;
     const l = { id: 'b_' + builtMeshes.length, zone: 'own', x: o.x, z: o.z, build: true,
@@ -1035,14 +1055,27 @@ const EXCLUDE = [
   { x: -2, z: 33, r: 5.0 },
 ];
 
+/* Проверка места: сравниваем квадраты расстояний — Math.hypot в разы дороже,
+   а корень здесь не нужен (вызывается каждый кадр в режиме стройки). */
 function canPlace(x, z) {
   const rad = BUILD_TYPES[buildSel].radius;
-  if (Math.hypot(x, z) > BUILD_R) return false;
-  for (const e of EXCLUDE) if (Math.hypot(x - e.x, z - e.z) < e.r) return false;
-  for (const l of lanterns) if (!l.build && Math.hypot(x - l.x, z - l.z) < 1.7) return false;
-  for (const m of builtMeshes) {
-    const o = m.userData.build;
-    if (Math.hypot(x - o.x, z - o.z) < BUILD_TYPES[o.t].radius + rad - 0.5) return false;
+  if (x * x + z * z > BUILD_R * BUILD_R) return false;
+  for (let i = 0; i < EXCLUDE.length; i++) {
+    const e = EXCLUDE[i], dx = x - e.x, dz = z - e.z;
+    if (dx * dx + dz * dz < e.r * e.r) return false;
+  }
+  for (let i = 0; i < lanterns.length; i++) {
+    const l = lanterns[i];
+    if (l.build) continue;
+    const dx = x - l.x, dz = z - l.z;
+    if (dx * dx + dz * dz < 2.89) return false; // 1.7^2
+  }
+  for (let i = 0; i < builtMeshes.length; i++) {
+    const o = builtMeshes[i].userData.build;
+    const r = BUILD_TYPES[o.t].radius + rad - 0.5;
+    if (r <= 0) continue;
+    const dx = x - o.x, dz = z - o.z;
+    if (dx * dx + dz * dz < r * r) return false;
   }
   return true;
 }
@@ -1068,6 +1101,7 @@ function removeBuild(index) {
     scene.remove(g);
     const bi = builtMeshes.indexOf(g);
     if (bi >= 0) builtMeshes.splice(bi, 1);
+    obstaclesDirty = true;
   }
   S.world.build.splice(index, 1);
   save();
@@ -1583,22 +1617,12 @@ function tick() {
     const before = player.position.clone();
     player.position.add(step);
 
-    /* коллизии: дома и фонари */
-    const obstacles = [
-      ...HOUSES.map(h => ({ x: h.x, z: h.z, r: 4.6 })),
-      { x: MY_HOUSE.x, z: MY_HOUSE.z, r: 4.4 },
-      ...lanterns.map(l => ({ x: l.x, z: l.z, r: 0.55 })),
-      ...builtMeshes.map(m => ({ x: m.userData.build.x, z: m.userData.build.z,
-        r: BUILD_TYPES[m.userData.build.t].radius * 0.85 })),
-    ];
-    for (const o of obstacles) {
-      const dx = player.position.x - o.x, dz = player.position.z - o.z;
-      const d = Math.hypot(dx, dz);
-      if (d < o.r && d > 0.0001) {
-        player.position.x = o.x + dx / d * o.r;
-        player.position.z = o.z + dz / d * o.r;
-      }
-    }
+    /* коллизии: дома, фонари и постройки — через пространственную сетку.
+       Проверяются только 9 соседних ячеек (в среднем 6 препятствий из 112). */
+    if (obstaclesDirty) rebuildObstacles();
+    const fixed = obstacleGrid.resolve(player.position.x, player.position.z);
+    player.position.x = fixed.x;
+    player.position.z = fixed.z;
 
     /* граница мира */
     const rr = Math.hypot(player.position.x, player.position.z);

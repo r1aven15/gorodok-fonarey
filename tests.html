@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тесты · Городок Фонарей</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --card: #141d30;
+    --line: rgba(255,255,255,.09);
+    --ink: #eaf0fb;
+    --muted: #8b9ab5;
+    --ok: #6ee7a8;
+    --bad: #ff6b8a;
+    --accent: #ffc861;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px 16px 64px;
+    background: radial-gradient(1200px 600px at 50% -10%, #16233c, var(--bg));
+    color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+  }
+  main { max-width: 860px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+  h1 { font-size: 22px; margin: 0; font-weight: 800; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 24px; }
+  .summary {
+    display: flex; align-items: center; gap: 18px;
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 16px; padding: 18px 22px; margin-bottom: 20px;
+  }
+  .summary .num { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .summary .num.ok { color: var(--ok); }
+  .summary .num.bad { color: var(--bad); }
+  .summary .meta { color: var(--muted); font-size: 13px; }
+  .summary .meta b { color: var(--ink); }
+  .spacer { flex: 1; }
+  button {
+    font: inherit; font-weight: 700; cursor: pointer;
+    background: linear-gradient(160deg, #ffd07a, #f0a23c);
+    color: #241a08; border: 0; border-radius: 10px; padding: 9px 16px;
+  }
+  button:active { transform: translateY(1px); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
+    display: flex; gap: 12px; align-items: flex-start;
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 16px; margin-bottom: 8px;
+  }
+  li .mark { flex: 0 0 20px; font-weight: 800; line-height: 1.4; }
+  li.pass .mark { color: var(--ok); }
+  li.fail .mark { color: var(--bad); }
+  li.fail { border-color: rgba(255,107,138,.45); }
+  li .name { flex: 1; }
+  li .ms { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  li .err {
+    display: block; margin-top: 6px; color: #ffc2cf; font-size: 13px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap;
+  }
+  code {
+    background: rgba(255,255,255,.07); border-radius: 6px; padding: 2px 7px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+  }
+  .cli {
+    margin-top: 24px; padding: 14px 18px; border-radius: 12px;
+    background: rgba(255,255,255,.04); border: 1px dashed var(--line);
+    color: var(--muted); font-size: 13px;
+  }
+  .cli b { color: var(--ink); }
+  .banner {
+    display: none; margin-bottom: 16px; padding: 14px 18px; border-radius: 12px;
+    background: rgba(255,107,138,.12); border: 1px solid rgba(255,107,138,.45); color: #ffd3dc;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Тесты ядра</h1>
+  </header>
+  <p class="sub">
+    Тот же набор, что и в <code>node --test core.test.js</code> — запускается прямо в браузере
+    против настоящего <code>core.js</code>. Без моков и без сборки.
+  </p>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="summary">
+    <div>
+      <div class="num" id="num">—</div>
+      <div class="meta">пройдено из <b id="total">—</b></div>
+    </div>
+    <div class="meta" id="timing"></div>
+    <div class="spacer"></div>
+    <button id="rerun">Прогнать заново</button>
+  </div>
+
+  <ul id="list"></ul>
+
+  <div class="cli">
+    В терминале: <code>node --test core.test.js</code> ·
+    Файлы: <b>core.js</b> (код), <b>core.spec.js</b> (тесты), <b>core.test.js</b> (адаптер для Node)
+  </div>
+</main>
+
+<script src="core.js"></script>
+<script src="core.spec.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const list = document.getElementById('list');
+  const num = document.getElementById('num');
+  const total = document.getElementById('total');
+  const timing = document.getElementById('timing');
+  const banner = document.getElementById('banner');
+
+  function run() {
+    list.textContent = '';
+    banner.style.display = 'none';
+
+    if (!window.LanternCore || !window.LanternSpec) {
+      banner.style.display = 'block';
+      banner.textContent = 'Не загрузились core.js или core.spec.js — проверьте, что файлы лежат рядом с tests.html.';
+      return;
+    }
+
+    const cases = [];
+    window.LanternSpec.defineTests((name, fn) => cases.push({ name, fn }));
+
+    let passed = 0;
+    const t0 = performance.now();
+
+    cases.forEach(c => {
+      const li = document.createElement('li');
+      const mark = document.createElement('span');
+      const name = document.createElement('span');
+      const ms = document.createElement('span');
+      mark.className = 'mark';
+      name.className = 'name';
+      ms.className = 'ms';
+      name.textContent = c.name;
+      li.append(mark, name, ms);
+
+      const start = performance.now();
+      try {
+        c.fn();
+        const took = performance.now() - start;
+        li.classList.add('pass');
+        mark.textContent = '✓';
+        ms.textContent = took.toFixed(1) + ' мс';
+        passed++;
+      } catch (e) {
+        li.classList.add('fail');
+        mark.textContent = '✗';
+        ms.textContent = '';
+        const err = document.createElement('span');
+        err.className = 'err';
+        err.textContent = e && e.message ? e.message : String(e);
+        name.appendChild(err);
+      }
+      list.appendChild(li);
+    });
+
+    const elapsed = performance.now() - t0;
+    num.textContent = passed + ' / ' + cases.length;
+    num.className = 'num ' + (passed === cases.length ? 'ok' : 'bad');
+    total.textContent = cases.length;
+    timing.textContent = 'за ' + elapsed.toFixed(0) + ' мс';
+
+    document.title = (passed === cases.length ? '✓ ' : '✗ ') + passed + '/' + cases.length + ' · Тесты';
+  }
+
+  document.getElementById('rerun').addEventListener('click', run);
+  run();
+})();
+</script>
+</body>
+</html>

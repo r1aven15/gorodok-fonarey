@@ -77,6 +77,9 @@ const freshWorld = () => ({
   lastWasFail: false,
   recap: null,
   questDone: false,
+  sparkPity: 0,
+  lossStreak: 0,
+  streak: 0,
   best: { rhythm: 0, bridge: 0 },
   tier: { rhythm: 1, bridge: 1 },
   npc: { hedgehog: 0, frog: 0 },
@@ -121,6 +124,27 @@ function load() {
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
 }
+
+/* Телеметрия пишется на каждое действие, а save() сериализует весь state
+   (до 8000 событий — около 3 мс). Поэтому события сохраняем отложенно:
+   пачка на 400 мс, плюс принудительный сброс при уходе со страницы.
+   Важные изменения игры (монеты, покупки) по-прежнему пишутся сразу save(). */
+let _saveTimer = null;
+
+function saveSoon() {
+  if (_saveTimer) return;
+  _saveTimer = setTimeout(() => { _saveTimer = null; save(); }, 400);
+}
+
+function flushSave() {
+  if (!_saveTimer) return;
+  clearTimeout(_saveTimer);
+  _saveTimer = null;
+  save();
+}
+
+window.addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
 
 /* ---------------- utils ---------------- */
 
@@ -191,7 +215,7 @@ function log(event, props = {}) {
     session_id: state.session ? state.session.id : null,
   }, props));
   if (state.events.length > 8000) state.events.splice(0, state.events.length - 8000);
-  save();
+  saveSoon();
 }
 
 function startSession() {
@@ -304,7 +328,7 @@ function dailyCatchUp() {
   if (w.lastVisit === today) return;
   const diff = Math.round((new Date(today) - new Date(w.lastVisit)) / 86400000);
   const days = Math.max(1, Math.min(7, diff));
-  const coins = Math.min(3, days);
+  const coins = LanternCore.catchUpCoins(days);
   w.coins += coins;
   const lines = ['Пока тебя не было, фонарики накопили ' + coins + ' ' + plural(coins, ['огонёк', 'огонька', 'огоньков']) + '.'];
   if (w.house.items.includes('plant')) lines.push('Растение в домике подросло.');
@@ -501,7 +525,9 @@ function actRitual() {
     w.sparkToday = false;
     w.questDone = false;
     w.lastVisit = dayKey(Date.now());
-    const bonus = 2 + Math.min(3, w.day);
+    w.streak = LanternCore.maxStreak(state.events);
+    const streakBonus = LanternCore.streakBonus(w.streak);
+    const bonus = 2 + Math.min(3, w.day) + streakBonus;
     w.coins += bonus;
     const opened = ZONES.find(z => z.day === w.day);
     log('day_advanced', {
@@ -517,6 +543,8 @@ function actRitual() {
       + '<h2>День ' + w.day + '</h2>'
       + '<p class="muted">Фонариков горит: ' + Math.min(6, w.day) + '</p>'
       + '<p class="reward-line">' + ic('coin') + ' +' + bonus + '</p>'
+      + (streakBonus ? '<p class="tiny">Бонус за серию: ' + w.streak + ' '
+          + plural(w.streak, ['день', 'дня', 'дней']) + ' подряд — +' + streakBonus + '</p>' : '')
       + (opened ? '<div class="spark-card"><div class="spark-ico">' + ic('spark') + '</div>'
           + '<div><b>Открылось новое место</b><p class="tiny">' + opened.name + ' — загляни туда завтра</p></div></div>' : '')
       + '<button class="btn btn-primary btn-wide" id="go">В городок</button></div>';
@@ -559,8 +587,10 @@ function openAct(id) {
 function maybeSpark() {
   const w = state.world;
   if (w.sparks.length >= SPARKS.length) return null;
-  const chance = w.sparkToday ? 0.25 : 1;
-  if (Math.random() > chance) return null;
+  const chance = w.sparkToday ? LanternCore.SPARK_CHANCE : 1;
+  const roll = LanternCore.rollSpark(Math.random, w.sparkPity || 0, chance);
+  w.sparkPity = roll.pity;
+  if (!roll.hit) return null;
   const left = SPARKS.filter(s => !w.sparks.includes(s.id));
   if (!left.length) return null;
   const pick = left[Math.floor(Math.random() * left.length)];
@@ -574,7 +604,7 @@ function completeAct(id, win) {
   const w = state.world;
   const first = !w.dailyDone.includes(id);
   if (first) w.dailyDone.push(id);
-  const coins = first ? (win ? 5 : 3) : 1;
+  const coins = LanternCore.actCoins(first, win);
   w.coins += coins;
   w.totalEvents += 1;
   log('reward', { content_id: id, coins, first_today: first });
@@ -673,11 +703,20 @@ function actRhythm() {
     });
     if (win) {
       w.lastWasFail = false;
-      if (tier < 3 && hits >= cfg.need + 1) { w.tier.rhythm = tier + 1; log('tier_up', { content_id: 'rhythm', tier: tier + 1 }); }
+      w.lossStreak = 0;
+      const up = LanternCore.nextTier(tier, { win: true, confident: hits >= cfg.need + 1, max: 3 });
+      if (up !== tier) { w.tier.rhythm = up; log('tier_up', { content_id: 'rhythm', tier: up }); }
       const r = completeAct('rhythm', true);
       return showResult('Огоньки горят!', 'Ты поймал ' + hits + ' ' + plural(hits, ['огонёк', 'огонька', 'огоньков']) + '.', { coins: r.coins, spark: r.spark });
     }
     w.lastWasFail = true;
+    /* Две неудачи подряд — мягко спускаем сложность, чтобы не застрять. */
+    w.lossStreak = (w.lossStreak || 0) + 1;
+    const down = LanternCore.nextTier(tier, { win: false, lossStreak: w.lossStreak, max: 3 });
+    if (down !== tier) {
+      w.tier.rhythm = down;
+      log('tier_down', { content_id: 'rhythm', tier: down, loss_streak: w.lossStreak });
+    }
     stage.innerHTML = '<div class="scene">'
       + '<div class="scene-art">' + ic('moon') + '</div>'
       + '<h2>Ой! Огоньки разлетелись</h2>'
@@ -780,7 +819,9 @@ function actBridge() {
         content_id: 'bridge', attempt_no: tier, tier, outcome: 'win',
         attempts, stones_used: placed.size, duration_ms: Math.round(performance.now() - t0),
       });
-      if (tier < 3 && attempts <= 1) { w.tier.bridge = tier + 1; log('tier_up', { content_id: 'bridge', tier: tier + 1 }); }
+      w.lossStreak = 0;
+      const up = LanternCore.nextTier(tier, { win: true, confident: attempts <= 1, max: 3 });
+      if (up !== tier) { w.tier.bridge = up; log('tier_up', { content_id: 'bridge', tier: up }); }
       const r = completeAct('bridge', true);
       return showResult('Перешёл через ручей!', 'Мостик получился крепкий.', { coins: r.coins, spark: r.spark, icon: 'bridge' });
     }
@@ -1291,71 +1332,15 @@ function openCabinet() {
    ============================================================ */
 
 function maxStreak(ev) {
-  const ds = Array.from(new Set(ev.map(e => dayKey(e.ts)))).sort();
-  let best = 0, cur = 0, prev = null;
-  ds.forEach(d => {
-    const t = new Date(d).getTime();
-    cur = prev !== null && Math.round((t - prev) / 86400000) === 1 ? cur + 1 : 1;
-    best = Math.max(best, cur);
-    prev = t;
-  });
-  return best;
+  return LanternCore.maxStreak(ev);
 }
 
 function metrics() {
-  const ev = state.events;
-  const w = state.world;
-  const sessions = ev.filter(e => e.event === 'session_end');
-  const totalMs = sessions.reduce((s, e) => s + (e.duration_ms || 0), 0);
-  const choices = ev.filter(e => e.event === 'choice_made');
-  const lat = choices.map(c => c.latency_ms).filter(n => typeof n === 'number' && n > 0);
-  const games = ev.filter(e => e.event === 'minigame_result');
-  const wins = games.filter(g => g.outcome === 'win').length;
-  const waits = choices.filter(c => ['wait', 'leave', 'refuse', 'observe'].includes(c.choice_id)).length;
-  const sceneIds = ev.filter(e => e.event === 'scene_enter').map(e => e.content_id);
-  return {
-    sessions: sessions.length,
-    totalMs,
-    days: new Set(ev.map(e => dayKey(e.ts))).size,
-    streak: maxStreak(ev),
-    choices: choices.length,
-    medLat: median(lat),
-    games: games.length,
-    wins,
-    loses: games.length - wins,
-    retries: ev.filter(e => e.event === 'retry').length,
-    quitAfterFail: ev.filter(e => e.event === 'quit_after_fail').length,
-    quiet: ev.filter(e => e.event === 'quiet_corner_enter').length,
-    quietAfterFail: ev.filter(e => e.event === 'quiet_corner_enter' && e.after_fail).length,
-    waits,
-    rituals: ev.filter(e => e.event === 'day_advanced').length,
-    variety: new Set(sceneIds).size,
-    returns: ev.filter(e => e.event === 'return_after_gap').length,
-    day: w.day,
-    coins: w.coins,
-    sparks: w.sparks.length,
-    items: w.house.items.length,
-    week: weekCompare(ev),
-  };
+  return LanternCore.computeMetrics(state.events, state.world);
 }
 
 function weekCompare(ev) {
-  const W = 7 * 86400000;
-  const now = Date.now();
-  const slice = (from, to) => ev.filter(e => e.ts > from && e.ts <= to);
-  const agg = arr => {
-    const ends = arr.filter(e => e.event === 'session_end');
-    return {
-      days: new Set(arr.map(e => dayKey(e.ts))).size,
-      sessions: ends.length,
-      ms: ends.reduce((sum, e) => sum + (e.duration_ms || 0), 0),
-      wins: arr.filter(e => e.event === 'minigame_result' && e.outcome === 'win').length,
-      loses: arr.filter(e => e.event === 'minigame_result' && e.outcome === 'lose').length,
-      retries: arr.filter(e => e.event === 'retry').length,
-      quitAfterFail: arr.filter(e => e.event === 'quit_after_fail').length,
-    };
-  };
-  return { prev: agg(slice(now - 2 * W, now - W)), cur: agg(slice(now - W, now)) };
+  return LanternCore.computeMetrics(ev, state.world).week;
 }
 
 function buildObservations(m) {
@@ -1597,6 +1582,7 @@ function exportData() {
 
 function deleteData() {
   if (!confirm('Удалить все данные игры и кабинета? Это необратимо.')) return;
+  flushSave(); // иначе отложенная запись вернёт пустой профиль обратно в localStorage
   localStorage.removeItem(STORE_KEY);
   state = freshState();
   show('welcome');

@@ -2,23 +2,32 @@
 
 ## Что это
 Детская браузерная игра (PWA) + кабинет взрослого. Ванильный HTML/CSS/JS, без сборки и зависимостей.
-Файлы: `index.html`, `styles.css`, `app.js`, `icons.js` (SVG-иконки), `README.md`.
+Файлы: `index.html`, `styles.css`, `app.js`, `icons.js` (SVG-иконки), `core.js` (чистое ядро), `core.spec.js` (тесты), `core.test.js` (адаптер), `tests.html`, `README.md`.
+
+`core.js` — функции без DOM и three.js (аналитика, экономика, сложность, коллизии).
+Грузится первым `<script>` и доступен как `window.LanternCore`; в Node подключается через `require`.
+Всё, что можно посчитать без браузера, живёт там — иначе это нельзя покрыть тестами.
 
 ## Как запускать / проверять
 - Статика, отдаётся напрямую: `https://work-1-npnqxqehoqetavhr.prod-runtime.all-hands.dev/`.
 - После правок CSS/JS **всегда** открывать с новым `?v=N` — кэш агрессивный.
 - Проверка синтаксиса: `node --check app.js`.
+- Тесты ядра: `node --test core.test.js` (встроенный раннер Node, без зависимостей).
+- Тот же набор в браузере: открыть `tests.html` (или `/tests.html` на локальном сервере).
+- Новый тест добавляется один раз — в `core.spec.js`, через `t('имя', () => {...})`. Дублировать в двух файлах не нужно.
 - Данные хранятся в `localStorage`; демо-набор грузится кнопкой «Демо-данные» в кабинете.
 
 ## Структура кода (`app.js`)
-- `state` — `parent`, `child`, `plainGame`, `session`, `world` (`day`, `coins`, `sparks`, `house.items`, `house.wall`, `avatar`, `dailyDone`, `questDone`), `events`.
+- `state` — `parent`, `child`, `plainGame`, `session`, `world` (`day`, `coins`, `sparks`, `house.items`, `house.wall`, `avatar`, `dailyDone`, `questDone`, `sparkPity`, `lossStreak`, `streak`), `events`.
 - Экраны: `show(name)` + `#s-*` в `index.html`; детские сцены рисуются в `#stage`.
 - Городок: `renderTown()` → `townArt()`, `questCard()`, `actCard()`.
 - Сцены-датчики: `actRitual()` (вечерний ритуал, `day_advanced`), `openAct()`, `actHouse()`, `actCollection()`, `actPostcard()`.
 - Комната: `roomScene(wall, items, avatarId)`, обёртки `roomArt()`, `renderVisit(snap)`.
-- Кабинет: `openCabinet()` (PIN), `renderParent(tab)`, `metrics()`, `weekCompare(ev)`, `weekBlock()`, `buildObservations(m)`.
+- Кабинет: `openCabinet()` (PIN), `renderParent(tab)`, `metrics()` → `LanternCore.computeMetrics()` (один проход по событиям), `weekBlock()`, `buildObservations(m)`.
 - Ссылки без сервера: `b64url()`, `makeVisitLink()`, `makeReportLink()`, `readReport()`, `renderReport()`.
 - Телеметрия: `log(event, data)` → `state.events`, только поведенческие поля.
+  `log()` пишет отложенно (`saveSoon`, пачка 400 мс + сброс на `pagehide`), потому что
+  `save()` сериализует весь state. Игровое состояние (монеты, покупки) — по-прежнему сразу `save()`.
 
 ## Правила продукта
 - Игра не ставит диагнозов; отчёт — «наблюдения», уровни уверенности L1/L2/L3.
@@ -40,6 +49,9 @@
 - Постройки лежат в `S.world.build = [{t,x,z,r,c?,lit?}]` (лимит 90). Свой фонарь можно зажечь (`E`), он даёт +2.
 - «Поделиться» кладёт городок в `#town=<base64>`; при открытии такой ссылки спрашиваем подтверждение и заменяем постройки.
 - Телеметрия стройки: `build_mode`, `build_pick`, `build_place`, `build_remove`, `build_lantern_lit`, `build_share`, `town_import`.
+- Коллизии — через `LanternCore.ObstacleGrid`: список препятствий пересобирается только при
+  постановке/сносе (`obstaclesDirty`), а не каждый кадр. Не вызывай `Math.hypot` в цикле кадра:
+  сравнивай квадраты расстояний.
 - Отладка: `?at=x,z` — телепорт, `?smoke=1` — автосбор первого фонаря.
 - Телеметрия 3D: `zone_enter`, `lantern_collect`, `hesitation`, `move_stats`, `door_enter`, `customization_saved`.
 - Сцены строятся процедурно в одном файле; стиль — low-poly, ночь, тёплый свет.
