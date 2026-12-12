@@ -79,11 +79,12 @@
 <body>
 <main>
   <header>
-    <h1>Тесты ядра</h1>
+    <h1>Тесты городка</h1>
   </header>
   <p class="sub">
-    Тот же набор, что и в <code>node --test core.test.js</code> — запускается прямо в браузере
-    против настоящего <code>core.js</code>. Без моков и без сборки.
+    Те же наборы, что и в <code>node --test</code> — ядро, жизнь городка и комната друзей.
+    Запускаются прямо в браузере против настоящих <code>core.js</code>, <code>life.js</code>,
+    <code>social.js</code>. Без моков и без сборки.
   </p>
 
   <div class="banner" id="banner"></div>
@@ -101,13 +102,18 @@
   <ul id="list"></ul>
 
   <div class="cli">
-    В терминале: <code>node --test core.test.js</code> ·
-    Файлы: <b>core.js</b> (код), <b>core.spec.js</b> (тесты), <b>core.test.js</b> (адаптер для Node)
+    В терминале: <code>node --test core.test.js life.test.js social.test.js</code><br>
+    Файлы: <b>core.js</b> · <b>life.js</b> (жизнь городка) · <b>social.js</b> (комната друзей) —
+    к каждому свой <b>.spec.js</b> и адаптер <b>.test.js</b> для Node.
   </div>
 </main>
 
 <script src="core.js"></script>
 <script src="core.spec.js"></script>
+<script src="life.js"></script>
+<script src="life.spec.js"></script>
+<script src="social.js"></script>
+<script src="social.spec.js"></script>
 <script>
 (function () {
   'use strict';
@@ -122,14 +128,21 @@
     list.textContent = '';
     banner.style.display = 'none';
 
-    if (!window.LanternCore || !window.LanternSpec) {
+    const suites = [
+      ['ядро', window.LanternCore, window.LanternSpec],
+      ['жизнь городка', window.LanternLife, window.LanternLifeSpec],
+      ['комната друзей', window.LanternSocial, window.LanternSocialSpec],
+    ];
+    const missing = suites.filter(s => !s[1] || !s[2]).map(s => s[0]);
+    if (missing.length) {
       banner.style.display = 'block';
-      banner.textContent = 'Не загрузились core.js или core.spec.js — проверьте, что файлы лежат рядом с tests.html.';
+      banner.textContent = 'Не загрузились модули: ' + missing.join(', ') +
+        ' — проверьте, что файлы лежат рядом с tests.html.';
       return;
     }
 
     const cases = [];
-    window.LanternSpec.defineTests((name, fn) => cases.push({ name, fn }));
+    suites.forEach(s => s[2].defineTests((name, fn) => cases.push({ name: s[0] + ' · ' + name, fn })));
 
     let passed = 0;
     const t0 = performance.now();

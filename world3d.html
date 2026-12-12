@@ -76,6 +76,32 @@
     background:rgba(18,28,48,.95);border:1px solid rgba(255,255,255,.14);border-radius:12px;
     padding:10px 16px;font-size:14px;opacity:0;transition:.25s;z-index:30;pointer-events:none;max-width:86vw;text-align:center}
   #toast.on{opacity:1;transform:translate(-50%,0)}
+  #btn-friends svg{width:20px;height:20px;display:block}
+  #bubbles{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+  .bubble{position:absolute;left:0;top:0;max-width:190px;padding:7px 11px;border-radius:12px;
+    background:rgba(18,28,48,.94);border:1px solid rgba(255,255,255,.14);color:#eaf0fb;
+    font-size:13px;line-height:1.3;box-shadow:0 6px 18px rgba(0,0,0,.35);will-change:transform}
+  .bubble:after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;width:0;height:0;
+    border-left:6px solid transparent;border-right:6px solid transparent;border-top:6px solid rgba(18,28,48,.94)}
+  .room-row{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+  .room-code{flex:1;font:800 26px/1 ui-monospace,Menlo,monospace;letter-spacing:.18em;
+    background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:12px;
+    padding:12px;text-align:center;color:var(--accent)}
+  .room-row .btn{width:auto;flex:0 0 auto;padding:12px 14px;font-size:13px}
+  .room-join{display:flex;gap:8px;margin-bottom:14px}
+  .room-join input{flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
+    border-radius:10px;color:var(--ink);font:700 16px/1 ui-monospace,Menlo,monospace;
+    letter-spacing:.2em;padding:12px;text-align:center;text-transform:uppercase}
+  .room-join .btn{width:auto;padding:12px 18px}
+  .friends-list{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;min-height:8px}
+  .friends-list .fr{display:flex;justify-content:space-between;font-size:14px;color:var(--muted)}
+  .friends-list .fr b{color:var(--ink)}
+  .caps{font-size:11.5px;line-height:1.6;color:var(--muted);margin:4px 0 12px;
+    border-top:1px solid rgba(255,255,255,.08);padding-top:10px}
+  .caps .no{color:#ff9aae}
+  .caps .yes{color:#7ee2a8}
+  #talk-choices{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+  #talk-choices .btn{margin:0}
   .sheet{position:fixed;inset:0;background:rgba(4,8,16,.72);display:none;align-items:flex-end;
     justify-content:center;z-index:10;backdrop-filter:blur(4px)}
   .sheet.on{display:flex}
@@ -105,6 +131,7 @@
     <span class="pill" id="h-coins">● 0</span>
   </div>
   <div class="hud-right">
+    <button id="btn-friends" title="Друзья в городке" aria-label="Друзья в городке"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9.5" r="2.2"/><path d="M15.2 14.3c2.7.4 4.8 2.7 4.8 5.2"/></svg></button>
     <button id="btn-pets" title="Сменить зверька" aria-label="Сменить зверька">
       <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
         <ellipse cx="6.6" cy="9.2" rx="2.2" ry="2.9"/><ellipse cx="12" cy="7" rx="2.3" ry="3"/>
@@ -130,6 +157,35 @@
 <button id="act">Зажечь</button>
 <div id="joy"><i id="joy-knob"></i></div>
 <div id="toast"></div>
+<div id="bubbles"></div>
+
+<div class="sheet" id="friends-sheet">
+  <div class="sheet-in">
+    <h2>Друзья в городке</h2>
+    <p>Код городка — как номер квартиры. Кто знает код, тот гуляет с тобой.</p>
+    <div class="room-row">
+      <div class="room-code" id="room-code">— — — —</div>
+      <button class="btn" id="room-copy">Скопировать ссылку</button>
+    </div>
+    <div class="room-join">
+      <input id="room-input" maxlength="4" placeholder="КОД" autocomplete="off">
+      <button class="btn" id="room-go">Зайти</button>
+    </div>
+    <div id="friends-list" class="friends-list"></div>
+    <button class="btn" id="friends-hi">Сказать «Привет!»</button>
+    <div class="caps" id="caps"></div>
+    <button class="btn ghost" id="friends-close">Закрыть</button>
+  </div>
+</div>
+
+<div class="sheet" id="talk-sheet">
+  <div class="sheet-in">
+    <h2 id="talk-name">Друг</h2>
+    <p id="talk-text">Привет!</p>
+    <div id="talk-choices"></div>
+    <button class="btn ghost" id="talk-close">Уйти</button>
+  </div>
+</div>
 
 <div id="buildbar" class="bbar">
   <div class="bbar-scroll" id="bbar-list"></div>
@@ -182,6 +238,8 @@
 <div id="err"></div>
 
 <script src="core.js"></script>
+<script src="life.js"></script>
+<script src="social.js"></script>
 <script type="module">
 import * as THREE from './vendor/three.module.js';
 
@@ -1267,19 +1325,269 @@ function applyTown(objs) {
   log('town_import', { count: objs.length });
 }
 
-/* ---------- жители ---------- */
-const NPC_SPECS = [
-  { id: 'bear',    pts: [[-5, -2], [-1, -5], [3, -3], [2, 2], [-3, 3]], speed: 1.5 },
-  { id: 'rabbit',  pts: [[19, 8], [23, 12], [22, 18], [17, 16]], speed: 2.1 },
-  { id: 'penguin', pts: [[11, -14], [15, -18], [19, -14], [14, -10]], speed: 1.7 },
-  { id: 'owl',     pts: [[-9, -26], [-3, -30], [-6, -34]], speed: 1.3 },
-];
-const npcs = NPC_SPECS.map(spec => {
-  const built = buildCritter(spec.id);
-  built.group.position.set(spec.pts[0][0], 0, spec.pts[0][1]);
-  scene.add(built.group);
-  return { spec, built, target: 1, wait: Math.random() * 2, phase: Math.random() * 6 };
+/* ---------- жители: живой городок ---------- */
+const LIFE = window.LanternLife;
+const HOUR_START = 18;
+S.world.kids = S.world.kids || {};
+const hour0 = S.world.hour == null ? HOUR_START : S.world.hour;
+
+const population = LIFE.createPopulation({
+  seed: ((S.child.createdAt || 7) % 100000) + 1,
+  count: 14,
+  hour: hour0,
+  known: S.world.kids,
 });
+
+/* табличка с именем над головой */
+function nameLabel(text) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.font = 'bold 32px -apple-system, "Segoe UI", Roboto, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const w = Math.min(240, g.measureText(text).width + 30);
+  g.fillStyle = 'rgba(6,12,22,.66)';
+  g.beginPath();
+  if (g.roundRect) g.roundRect(128 - w / 2, 13, w, 38, 12);
+  else g.rect(128 - w / 2, 13, w, 38);
+  g.fill();
+  g.fillStyle = '#eaf0fb';
+  g.fillText(text, 128, 33);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.scale.set(1.5, 0.375, 1);
+  sp.position.y = 1.98;
+  return sp;
+}
+
+const kidViews = population.kids.map(k => {
+  const built = buildCritter(k.critter);
+  built.group.scale.setScalar(0.92);
+  built.group.position.set(k.x, 0, k.z);
+  built.group.add(nameLabel(k.name));
+  scene.add(built.group);
+  return { kid: k, built };
+});
+
+function rememberKids() {
+  S.world.kids = Object.assign({}, S.world.kids, LIFE.memory(population));
+  S.world.hour = state.hour;
+  save();
+}
+window.addEventListener('pagehide', rememberKids);
+
+/* ---------- реплики над головами ---------- */
+const bubbleLayer = $('#bubbles');
+const bubbleEls = new Map();
+const projV = new THREE.Vector3();
+
+function bubbleFor(id) {
+  let el = bubbleEls.get(id);
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'bubble';
+    el.style.display = 'none';
+    bubbleLayer.appendChild(el);
+    bubbleEls.set(id, el);
+  }
+  return el;
+}
+
+function updateBubbles() {
+  const w = window.innerWidth, h = window.innerHeight;
+  for (const v of kidViews) {
+    const k = v.kid;
+    const el = bubbleFor(k.id);
+    if (!k.say || !v.built.group.visible) { el.style.display = 'none'; continue; }
+    projV.set(k.x, 2.05, k.z).project(camera);
+    if (projV.z > 1) { el.style.display = 'none'; continue; }
+    const x = (projV.x * 0.5 + 0.5) * w;
+    const y = (-projV.y * 0.5 + 0.5) * h;
+    if (el.textContent !== k.say.text) el.textContent = k.say.text;
+    el.style.display = 'block';
+    el.style.transform = 'translate(-50%,-100%) translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    el.style.opacity = Math.min(1, k.say.ttl * 1.6).toFixed(2);
+  }
+  if (!hub) return;
+  const now = Date.now();
+  for (const [id, p] of hub.peers) {
+    const el = bubbleFor('peer:' + id);
+    if (!p.say || p.say.until < now) { el.style.display = 'none'; continue; }
+    projV.set(p.x, 2.05, p.z).project(camera);
+    if (projV.z > 1) { el.style.display = 'none'; continue; }
+    const x = (projV.x * 0.5 + 0.5) * w;
+    const y = (-projV.y * 0.5 + 0.5) * h;
+    if (el.textContent !== p.say.text) el.textContent = p.say.text;
+    el.style.display = 'block';
+    el.style.transform = 'translate(-50%,-100%) translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    el.style.opacity = Math.min(1, (p.say.until - now) / 1200).toFixed(2);
+  }
+}
+
+/* ---------- разговор с ребёнком ---------- */
+let talkingTo = null;
+
+function talkTo(kid) {
+  const d = LIFE.openDialogue(population, kid.id);
+  if (!d) return;
+  talkingTo = kid;
+  $('#talk-name').textContent = d.name;
+  $('#talk-text').textContent = d.hello;
+  const box = $('#talk-choices');
+  box.textContent = '';
+  d.choices.forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.textContent = c.label;
+    b.onclick = () => {
+      const r = LIFE.answer(population, kid.id, c.id);
+      if (!r) return;
+      $('#talk-text').textContent = r.text;
+      if (r.delta > 0) {
+        toast('Дружба с ' + r.name + ': ' + r.friendship + '/9');
+        log('kid_talk', { kid: r.name, choice: c.id, friendship: r.friendship });
+      }
+      rememberKids();
+      if (c.id === 'bye') setTimeout(() => $('#talk-sheet').classList.remove('on'), 800);
+    };
+    box.appendChild(b);
+  });
+  $('#talk-sheet').classList.add('on');
+  log('kid_talk_open', { kid: d.name, known: kid.met });
+}
+
+$('#talk-close').onclick = () => {
+  $('#talk-sheet').classList.remove('on');
+  talkingTo = null;
+};
+
+/* ---------- друзья в городке ---------- */
+const SOCIAL = window.LanternSocial;
+const CAPS = SOCIAL.capabilities();
+let hub = null;
+let transport = null;
+const peerViews = new Map();
+
+/* id на каждую загрузку страницы: две вкладки — два разных игрока,
+   даже если браузер копирует sessionStorage при открытии новой вкладки */
+const MY_ID = 'p' + Math.random().toString(36).slice(2, 8);
+
+function joinRoom(code) {
+  const room = SOCIAL.normalizeRoom(code);
+  if (!room) { toast('Код — 4 символа, например A3KM'); return false; }
+  if (hub) hub.bye();
+  if (transport) transport.close();
+  transport = SOCIAL.broadcastTransport(room, m => { if (hub) hub.receive(m, false); });
+  if (!transport) { toast('Этот браузер не умеет комнаты'); return false; }
+  hub = SOCIAL.createHub({
+    room,
+    me: { id: MY_ID, name: S.child.nick || 'Я', avatar: S.world.avatar || 'fox' },
+  });
+  hub.setTransport(m => transport.send(m));
+  hub.hello();
+  /* сердцебиение: фоновая вкладка не рисует кадры, но должна оставаться на связи */
+  clearInterval(joinRoom._hb);
+  joinRoom._hb = setInterval(() => { if (hub) hub.hello(); }, 2500);
+  S.world.room = room;
+  save();
+  $('#room-code').textContent = room;
+  log('room_join', { room, kind: transport.kind });
+  toast('Городок ' + room + ': зови друзей');
+  return true;
+}
+
+function renderCaps() {
+  const rows = [
+    ['Вкладки этого браузера', CAPS.tabs, 'работает всегда'],
+    ['Между устройствами (WebRTC)', CAPS.rtc, 'нужен обмен кодом'],
+    ['Bluetooth', CAPS.bluetooth, CAPS.bluetooth ? 'только Chrome/Android' : 'нет в этом браузере'],
+    ['По номеру телефона', false, 'нужен сервер и SMS'],
+  ];
+  $('#caps').innerHTML = rows.map(r =>
+    '<div>' + (r[1] ? '<span class="yes">да</span>' : '<span class="no">нет</span>') +
+    ' — ' + r[0] + ' <span style="opacity:.65">(' + r[2] + ')</span></div>'
+  ).join('');
+}
+
+function renderFriends() {
+  const list = $('#friends-list');
+  if (!hub) { list.textContent = ''; return; }
+  const items = [];
+  for (const p of hub.peers.values()) {
+    items.push('<div class="fr"><b>' + p.name + '</b><span>рядом</span></div>');
+  }
+  list.innerHTML = items.length ? items.join('') : '<div class="fr"><span>Пока никого. Позови друга по коду.</span></div>';
+}
+
+$('#btn-friends').onclick = () => {
+  if (!hub) joinRoom(S.world.room || SOCIAL.makeRoomCode());
+  else $('#room-code').textContent = S.world.room || '';
+  renderCaps();
+  renderFriends();
+  $('#friends-sheet').classList.add('on');
+  log('friends_open', { room: S.world.room || null, peers: hub ? hub.peers.size : 0 });
+};
+$('#friends-close').onclick = () => $('#friends-sheet').classList.remove('on');
+$('#room-copy').onclick = () => {
+  const url = location.origin + location.pathname + '?room=' + (S.world.room || '');
+  const done = () => toast('Ссылка скопирована');
+  if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => toast(url));
+  else toast(url);
+};
+$('#room-go').onclick = () => {
+  if (joinRoom($('#room-input').value)) {
+    renderFriends();
+    setTimeout(renderFriends, 700);
+  }
+};
+$('#friends-hi').onclick = () => {
+  if (hub) { hub.say('Привет!'); toast('Сказал всем «Привет!»'); }
+};
+
+/* чужие аватарки в мире */
+function updatePeers(dt) {
+  if (!hub) return;
+  const alive = new Set();
+  for (const [id, p] of hub.peers) {
+    alive.add(id);
+    let v = peerViews.get(id);
+    if (!v) {
+      const built = buildCritter(p.avatar || 'fox');
+      built.group.scale.setScalar(0.92);
+      built.group.position.set(p.x, 0, p.z);
+      built.group.add(nameLabel(p.name));
+      scene.add(built.group);
+      v = { built, phase: 0 };
+      peerViews.set(id, v);
+      toast(p.name + ' зашёл в городок');
+    }
+    const g = v.built.group;
+    const dx = p.x - g.position.x, dz = p.z - g.position.z;
+    const dist = Math.hypot(dx, dz);
+    g.position.x += dx * Math.min(1, dt * 10);
+    g.position.z += dz * Math.min(1, dt * 10);
+    let dyaw = (p.ry || 0) - g.rotation.y;
+    while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+    while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    g.rotation.y += dyaw * Math.min(1, dt * 8);
+    if (dist > 0.05) {
+      v.phase += dt * 6;
+      const sw = Math.sin(v.phase) * 0.4;
+      v.built.legs[0].rotation.x = sw;
+      v.built.legs[1].rotation.x = -sw;
+    } else {
+      v.built.legs[0].rotation.x *= 0.88;
+      v.built.legs[1].rotation.x *= 0.88;
+    }
+  }
+  for (const [id, v] of peerViews) {
+    if (alive.has(id)) continue;
+    scene.remove(v.built.group);
+    peerViews.delete(id);
+  }
+}
 
 /* ---------- управление ---------- *//* ---------- управление ---------- */
 const keys = Object.create(null);
@@ -1381,6 +1689,7 @@ const state = {
   stopLoggedFor: null,
   statsAt: Date.now(),
   idleMs: 0,
+  hour: S.world.hour == null ? 18 : S.world.hour,
 };
 
 function toast(msg) {
@@ -1504,6 +1813,7 @@ function tryInteract() {
     return;
   }
   if (state.near && state.nearType === 'lantern') return collect(state.near);
+  if (state.nearType === 'kid') return talkTo(state.near);
   if (state.nearType === 'door') return openDoor();
 }
 /* выбор зверька */
@@ -1679,6 +1989,14 @@ function tick() {
       if (d < 2.6 && d < best) { best = d; near = l; nearType = 'lantern'; }
     }
     if (!near && nearDoor()) { nearType = 'door'; }
+    if (!near && !nearType) {
+      for (const v of kidViews) {
+        if (!v.built.group.visible) continue;
+        const k = v.kid;
+        const d = Math.hypot(p.x - k.x, p.z - k.z);
+        if (d < 2.4 && d < best) { best = d; near = k; nearType = 'kid'; }
+      }
+    }
   }
 
   state.near = near;
@@ -1688,6 +2006,10 @@ function tick() {
     prompt.classList.add('on');
     $('#prompt-text').textContent = 'Зажечь фонарь';
     $('#act').textContent = 'Зажечь';
+  } else if (nearType === 'kid') {
+    prompt.classList.add('on');
+    $('#prompt-text').textContent = 'Поговорить: ' + near.name;
+    $('#act').textContent = 'Поговорить';
   } else if (nearType === 'door') {
     prompt.classList.add('on');
     $('#prompt-text').textContent = 'Войти в домик';
@@ -1750,34 +2072,47 @@ function tick() {
     l.glassMat.emissiveIntensity = k * (0.5 + Math.sin(state.t * 4) * 0.12);
   });
 
-  /* жители гуляют */
-  npcs.forEach(n => {
-    const g = n.built.group;
-    if (n.wait > 0) {
-      n.wait -= dt;
-      n.built.legs[0].rotation.x *= 0.9;
-      n.built.legs[1].rotation.x *= 0.9;
-      return;
+  /* жизнь городка: дети гуляют, знакомятся, разговаривают */
+  state.hour += dt / 90;                 /* 1 игровой час = 90 секунд */
+  if (state.hour >= 24) state.hour = HOUR_START;
+  LIFE.step(population, dt, { player: { x: p.x, z: p.z }, hour: state.hour });
+
+  const crowd = LIFE.crowdSize(state.hour);
+  kidViews.forEach((v, i) => {
+    const k = v.kid;
+    const g = v.built.group;
+    const home = i >= crowd;             /* поздно — пошли домой */
+    g.visible = !home;
+    if (home) return;
+    g.position.x = k.x;
+    g.position.z = k.z;
+    let dyaw = k.facing - g.rotation.y;
+    while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+    while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    g.rotation.y += dyaw * Math.min(1, dt * 8);
+    if (k.state === 'walk') {
+      const sw = Math.sin(k.phase) * 0.45;
+      v.built.legs[0].rotation.x = sw;
+      v.built.legs[1].rotation.x = -sw;
+      v.built.arms[0].rotation.x = -sw * 0.7;
+      v.built.arms[1].rotation.x = sw * 0.7;
+    } else {
+      v.built.legs[0].rotation.x *= 0.88;
+      v.built.legs[1].rotation.x *= 0.88;
+      v.built.arms[0].rotation.x *= 0.88;
+      v.built.arms[1].rotation.x *= 0.88;
     }
-    const [tx, tz] = n.spec.pts[n.target];
-    const dx = tx - g.position.x, dz = tz - g.position.z;
-    const d = Math.hypot(dx, dz);
-    if (d < 0.25) {
-      n.target = (n.target + 1) % n.spec.pts.length;
-      n.wait = 1 + Math.random() * 2.4;
-      return;
-    }
-    const sp = n.spec.speed * dt / d;
-    g.position.x += dx * sp;
-    g.position.z += dz * sp;
-    g.rotation.y = Math.atan2(dx, dz);
-    n.phase += dt * n.spec.speed * 3.4;
-    const sw = Math.sin(n.phase) * 0.45;
-    n.built.legs[0].rotation.x = sw;
-    n.built.legs[1].rotation.x = -sw;
-    n.built.arms[0].rotation.x = -sw * 0.7;
-    n.built.arms[1].rotation.x = sw * 0.7;
   });
+  updateBubbles();
+  updatePeers(dt);
+  if (hub) {
+    hub.move(p.x, p.z, player.rotation.y);
+    if (Date.now() - (state.peerSweep || 0) > 1000) {
+      state.peerSweep = Date.now();
+      hub.prune();
+      if ($('#friends-sheet').classList.contains('on')) renderFriends();
+    }
+  }
 
   /* светлячок-спутник */
   const t = state.t;
@@ -1857,6 +2192,23 @@ if (qs.has('smoke')) {
     player.position.set(l.x, 0, l.z + 1.8);
     collect(l);
   }, 900);
+}
+if (qs.has('room')) {
+  setTimeout(() => joinRoom(qs.get('room')), 500);
+} else if (S.world.room) {
+  setTimeout(() => joinRoom(S.world.room), 500);
+}
+if (qs.has('talk')) {
+  /* QA: подойти к ближайшему ребёнку и открыть разговор */
+  setTimeout(() => {
+    let best = null, bd = 1e9;
+    for (const v of kidViews) {
+      if (!v.built.group.visible) continue;
+      const d = Math.hypot(player.position.x - v.kid.x, player.position.z - v.kid.z);
+      if (d < bd) { bd = d; best = v.kid; }
+    }
+    if (best) { player.position.set(best.x, 0, best.z + 1.6); talkTo(best); }
+  }, 1200);
 }
 window.addEventListener('beforeunload', () => {
   log('session_end', { duration_ms: Date.now() - S.session.startedAt, app: 'town3d' });
