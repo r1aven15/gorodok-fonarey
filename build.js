@@ -1,9 +1,10 @@
 /**
- * build.js — ресурсы и свой дом.
+ * build.js — ресурсы, материалы и свой дом.
  *
- * Правило игры: дом не выдаётся готовым. Сначала дерево, камень и кристаллы,
- * потом стройка по этапам. Каждый этап — видимая часть дома, а не абстрактный
- * счётчик. Логика чистая: ни three.js, ни DOM, поэтому проверяется в Node.
+ * Правило игры: дом не выдаётся готовым и не ставится одним нажатием.
+ * Сначала сырьё (дерево, камень, кристаллы), потом материалы на верстаке
+ * (доски, блоки, стекло), и только из них — стройка по этапам.
+ * Логика чистая: ни three.js, ни DOM, поэтому проверяется в Node.
  */
 (function (root, factory) {
   const api = factory();
@@ -13,52 +14,78 @@
   'use strict';
 
   const RESOURCES = {
-    wood:    { name: 'Дерево',    short: 'дер', icon: 'wood',    cap: 99 },
-    stone:   { name: 'Камень',    short: 'кам', icon: 'stone',   cap: 99 },
-    crystal: { name: 'Кристалл',  short: 'кр',  icon: 'crystal', cap: 99 },
+    wood:    { name: 'Дерево',   short: 'дер',  icon: 'wood',    cap: 99 },
+    stone:   { name: 'Камень',   short: 'кам',  icon: 'stone',   cap: 99 },
+    crystal: { name: 'Кристалл', short: 'кр',   icon: 'crystal', cap: 99 },
   };
   const RES_KEYS = Object.keys(RESOURCES);
+
+  const MATERIALS = {
+    plank: { name: 'Доска',         short: 'доск', cap: 99 },
+    block: { name: 'Каменный блок', short: 'блок', cap: 99 },
+    glass: { name: 'Стекло',        short: 'стек', cap: 99 },
+  };
+  const MAT_KEYS = Object.keys(MATERIALS);
+
+  const ALL = Object.assign({}, RESOURCES, MATERIALS);
+  const ALL_KEYS = RES_KEYS.concat(MAT_KEYS);
+
+  /* Верстак: сырьё превращается в материалы. */
+  const RECIPES = [
+    {
+      id: 'plank', name: 'Натесать досок', out: { plank: 2 }, cost: { wood: 3 },
+      hint: 'Три бревна — две ровные доски.',
+    },
+    {
+      id: 'block', name: 'Натесать блоков', out: { block: 2 }, cost: { stone: 3 },
+      hint: 'Из трёх камней — два блока для стен.',
+    },
+    {
+      id: 'glass', name: 'Выплавить стекло', out: { glass: 1 }, cost: { crystal: 2, stone: 1 },
+      hint: 'Кристалл и камень дают светлое стекло.',
+    },
+  ];
 
   /* Этапы идут строго по порядку: крышу не поставить на пустое место. */
   const STAGES = [
     {
-      id: 'camp', name: 'Шалаш', cost: { wood: 4 },
-      hint: 'Связать ветки — уже можно переждать ночь.',
+      id: 'camp', name: 'Шалаш', cost: { plank: 2 },
+      hint: 'Связать доски — уже можно переждать ночь.',
     },
     {
-      id: 'walls', name: 'Стены', cost: { wood: 6, stone: 3 },
-      hint: 'Обложить шалаш брёвнами и камнем.',
+      id: 'walls', name: 'Стены', cost: { plank: 5, block: 2 },
+      hint: 'Доски и блоки: стены держат ветер.',
     },
     {
-      id: 'roof', name: 'Крыша', cost: { wood: 5, stone: 4 },
+      id: 'roof', name: 'Крыша', cost: { plank: 4, block: 3 },
       hint: 'Крыша, чтобы не капало.',
     },
     {
-      id: 'windows', name: 'Окна и дверь', cost: { wood: 3, crystal: 2 },
+      id: 'windows', name: 'Окна и дверь', cost: { plank: 2, glass: 2 },
       hint: 'Свет внутри — уже почти настоящий дом.',
     },
     {
-      id: 'lantern', name: 'Фонарь у крыльца', cost: { stone: 2, crystal: 2 },
+      id: 'lantern', name: 'Фонарь у крыльца', cost: { block: 1, glass: 1 },
       hint: 'Чтобы тебя видели издалека.',
     },
     {
-      id: 'garden', name: 'Садик', cost: { wood: 2, crystal: 1 },
+      id: 'garden', name: 'Садик', cost: { plank: 1, glass: 1 },
       hint: 'Цветы у дома. Просто красиво.',
     },
   ];
 
   function emptyInventory() {
     const inv = {};
-    for (const k of RES_KEYS) inv[k] = 0;
+    for (const k of ALL_KEYS) inv[k] = 0;
     return inv;
   }
 
   function normalizeInventory(inv) {
     const out = emptyInventory();
     if (!inv || typeof inv !== 'object') return out;
-    for (const k of RES_KEYS) {
+    for (const k of ALL_KEYS) {
       const v = Math.floor(Number(inv[k]));
-      out[k] = Number.isFinite(v) && v > 0 ? Math.min(v, RESOURCES[k].cap) : 0;
+      out[k] = Number.isFinite(v) && v > 0 ? Math.min(v, ALL[k].cap) : 0;
     }
     return out;
   }
@@ -96,6 +123,45 @@
     return out;
   }
 
+  /* Верстак: тратит сырьё, добавляет материалы. Возвращает { inv, made } или null. */
+  function craft(inv, recipeId) {
+    const recipe = RECIPES.find(r => r.id === recipeId);
+    if (!recipe) return null;
+    const left = spend(inv, recipe.cost);
+    if (!left) return null;
+    for (const k of Object.keys(recipe.out)) {
+      left[k] = Math.min(ALL[k].cap, (left[k] || 0) + recipe.out[k]);
+    }
+    return { inv: left, made: recipe };
+  }
+
+  /* Сколько раз рецепт ещё влезает в инвентарь. */
+  function craftable(inv, recipeId) {
+    const recipe = RECIPES.find(r => r.id === recipeId);
+    if (!recipe) return 0;
+    let n = Infinity;
+    for (const k of Object.keys(recipe.cost)) {
+      n = Math.min(n, Math.floor((inv[k] || 0) / recipe.cost[k]));
+    }
+    return n === Infinity ? 0 : Math.max(0, n);
+  }
+
+  /* Чего не хватает для материалов под все оставшиеся этапы. */
+  function planFor(home, inv) {
+    const have = normalizeInventory(inv);
+    const need = {};
+    for (let i = (home && home.stage) || 0; i < STAGES.length; i++) {
+      const cost = STAGES[i].cost;
+      for (const k of Object.keys(cost)) need[k] = (need[k] || 0) + cost[k];
+    }
+    const lack = {};
+    for (const k of Object.keys(need)) {
+      const d = need[k] - have[k];
+      if (d > 0) lack[k] = d;
+    }
+    return lack;
+  }
+
   function newHome() {
     return { x: 0, z: 0, r: 0, stage: 0, color: 'green' };
   }
@@ -105,7 +171,7 @@
     return s || null;
   }
 
-  /* Строим следующий этап. Возвращает { home, inv } или null. */
+  /* Строим следующий этап. Возвращает { home, inv, built } или null. */
   function build(home, inv) {
     const stage = nextStage(home);
     if (!stage) return null;
@@ -132,16 +198,22 @@
 
   function costText(cost) {
     if (!cost) return '';
-    return Object.keys(cost).map(k => cost[k] + ' ' + RESOURCES[k].short).join(' + ');
+    return Object.keys(cost).map(k => cost[k] + ' ' + ALL[k].short).join(' + ');
   }
 
   function inventoryText(inv) {
-    return RES_KEYS.map(k => RESOURCES[k].name + ': ' + (inv[k] || 0)).join(' · ');
+    return ALL_KEYS.filter(k => (inv[k] || 0) > 0)
+      .map(k => ALL[k].name + ': ' + inv[k]).join(' · ') || 'пусто';
   }
 
   return {
     RESOURCES,
     RES_KEYS,
+    MATERIALS,
+    MAT_KEYS,
+    ALL,
+    ALL_KEYS,
+    RECIPES,
     STAGES,
     emptyInventory,
     normalizeInventory,
@@ -149,6 +221,9 @@
     canAfford,
     missing,
     spend,
+    craft,
+    craftable,
+    planFor,
     newHome,
     nextStage,
     build,

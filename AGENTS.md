@@ -12,7 +12,7 @@
 - Статика, отдаётся напрямую: `https://work-1-npnqxqehoqetavhr.prod-runtime.all-hands.dev/`.
 - После правок CSS/JS **всегда** открывать с новым `?v=N` — кэш агрессивный.
 - Проверка синтаксиса: `node --check app.js`.
-- Тесты: `node --test core.test.js life.test.js social.test.js` (встроенный раннер Node, без зависимостей).
+- Тесты: `node --test core.test.js life.test.js social.test.js build.test.js` (встроенный раннер Node, без зависимостей).
 - Те же наборы в браузере: открыть `tests.html` (или `/tests.html` на локальном сервере).
 - Новый тест добавляется один раз — в соответствующем `*.spec.js`, через `t('имя', () => {...})`.
   Дублировать в двух файлах не нужно: `*.test.js` — тонкий адаптер под `node:test`.
@@ -102,3 +102,17 @@
 - В `world3d.html` узлы ресурсов (`resNodes`) восстанавливаются через 20–42 с, дом ставится
   призраком (`state.homePlacing`), со 2-й стадии становится препятствием в `obstacleGrid`.
 - Тесты: `build.spec.js` (общий набор) + `build.test.js` (адаптер `node --test`), 14 кейсов.
+
+## 3D-городок (`world3d.html` + `life.js` + `build.js`)
+- `build.js` — чистые правила: сырьё (`wood`/`stone`/`crystal`) → материалы на верстаке
+  (`RECIPES`: `plank`/`block`/`glass`) → этапы дома (`STAGES` стоят только материалы).
+  `craft`, `craftable`, `planFor` — без three.js и DOM, покрыты `build.spec.js`.
+- В мире верстак стоит в мастерской: `BENCH = {x:34, z:-13.5}`; подойти → «Мастерить».
+  Тот же лист открывается кнопкой в листе «Мой дом».
+- Мир: `WORLD_R = 62` (и в `world3d.html`, и в `life.js`), `BUILD_R = 58`.
+  При изменении радиуса правь оба файла и `PlaneGeometry`/туман/тень-камеру.
+- Препятствия: деревья (`treeSpots`), фонари, дома, верстак, мельница, камень в роще —
+  всё попадает в `rebuildObstacles()`. Новый объект в мире = строка в этом списке и в `EXCLUDE`.
+- Свой фонарь из стройки: в `spawnBuild` поле `build` — это **объект** постройки
+  (`{t,x,z,r,lit}`), а не `true`. `collect()` пишет `l.build.lit = true`, это сохраняется.
+- QA-параметры: `?res=N`, `?mat=N`, `?home=x,z`, `?lantern=x,z`, `?at=x,z`, `?act=1`, `?talk=1`.

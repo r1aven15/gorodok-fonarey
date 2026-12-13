@@ -113,9 +113,15 @@
     { id: 'bench',   x: 14,  z: -6,  kind: 'sit',    w: 1.6, hours: [10, 24] },
     { id: 'hill',    x: -5,  z: -31, kind: 'idle',   w: 1.2, hours: [12, 22] },
     { id: 'bridge',  x: -2,  z: 29,  kind: 'idle',   w: 1.5, hours: [10, 23] },
+    { id: 'mill',    x: -46, z: -14, kind: 'idle',   w: 2.0, hours: [10, 23] },
+    { id: 'mill2',   x: -42, z: -8,  kind: 'idle',   w: 1.4, hours: [10, 23] },
+    { id: 'grove',   x: 36,  z: 40,  kind: 'idle',   w: 2.0, hours: [9, 23] },
+    { id: 'grove2',  x: 31,  z: 35,  kind: 'idle',   w: 1.4, hours: [9, 23] },
+    { id: 'craft',   x: 31,  z: -18, kind: 'idle',   w: 1.8, hours: [9, 22] },
+    { id: 'plaza-nw', x: -18, z: -6, kind: 'idle',   w: 1.3, hours: [8, 24] },
   ];
 
-  const WORLD_R = 44;
+  const WORLD_R = 62;
 
   function spotsFor(hour) {
     const h = ((hour % 24) + 24) % 24;
@@ -138,11 +144,11 @@
   /* Сколько детей гуляет в этот час. Ночью остаются только совы. */
   function crowdSize(hour) {
     const h = ((hour % 24) + 24) % 24;
-    if (h >= 22 || h < 7) return 2;
-    if (h >= 19) return 9;
-    if (h >= 16) return 13;
-    if (h >= 12) return 11;
-    return 7;
+    if (h >= 22 || h < 7) return 3;
+    if (h >= 19) return 12;
+    if (h >= 16) return 18;
+    if (h >= 12) return 15;
+    return 9;
   }
 
   /* ---------------- население ---------------- */
@@ -242,14 +248,29 @@
       if (k.state === 'idle') {
         k.timer -= dt;
         if (k.timer > 0) continue;
-        /* ищем место подальше: иначе ребёнок топчется у той же лавочки */
-        let spot = weightedSpot(pop.rng, hour);
-        for (let tries = 0; tries < 4; tries++) {
-          if (Math.hypot(spot.x - k.x, spot.z - k.z) > 6) break;
-          spot = weightedSpot(pop.rng, hour);
+        /* Иногда идём не к месту, а к другому ребёнку: в большом городке
+           иначе все расходятся поодиночке и никто ни с кем не знакомится. */
+        let tx = null, tz = null;
+        if (pop.rng() < 0.45 && pop.kids.length > 1) {
+          const idx = Math.floor(pop.rng() * pop.kids.length) % pop.kids.length;
+          const other = pop.kids[idx] === k ? pop.kids[(idx + 1) % pop.kids.length] : pop.kids[idx];
+          if (other && other !== k) {
+            tx = other.x + (pop.rng() - 0.5) * 4;
+            tz = other.z + (pop.rng() - 0.5) * 4;
+          }
         }
-        k.tx = spot.x + (pop.rng() - 0.5) * 3;
-        k.tz = spot.z + (pop.rng() - 0.5) * 3;
+        if (tx == null) {
+          /* ищем место подальше: иначе ребёнок топчется у той же лавочки */
+          let spot = weightedSpot(pop.rng, hour);
+          for (let tries = 0; tries < 4; tries++) {
+            if (Math.hypot(spot.x - k.x, spot.z - k.z) > 6) break;
+            spot = weightedSpot(pop.rng, hour);
+          }
+          tx = spot.x + (pop.rng() - 0.5) * 3;
+          tz = spot.z + (pop.rng() - 0.5) * 3;
+        }
+        k.tx = tx;
+        k.tz = tz;
         k.state = 'walk';
         continue;
       }

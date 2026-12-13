@@ -133,6 +133,16 @@
   .hstage.done{color:#8ee6b0;background:rgba(110,231,168,.10);border-color:rgba(110,231,168,.3)}
   .hstage.next{color:#ffd07a;background:rgba(255,200,97,.12);border-color:rgba(255,200,97,.4)}
   .hstage-cost{font-size:12px;opacity:.75;white-space:nowrap}
+  .craft-row{display:flex;gap:10px;align-items:center;justify-content:space-between;
+    padding:9px 12px;border-radius:11px;background:rgba(255,255,255,.045);
+    border:1px solid rgba(255,255,255,.08);margin-bottom:8px}
+  .craft-info{display:flex;flex-direction:column;gap:2px;font-size:14px;text-align:left}
+  .craft-info span{font-size:12px;opacity:.72}
+  .craft-btn{flex:0 0 auto;border:1px solid rgba(255,200,97,.5);background:rgba(255,200,97,.16);
+    color:#ffd07a;border-radius:10px;padding:8px 14px;font-size:14px;font-family:inherit;cursor:pointer}
+  .craft-btn:disabled{opacity:.45;border-color:rgba(255,255,255,.14);
+    background:rgba(255,255,255,.05);color:var(--muted)}
+  .craft-bag{margin:4px 0 10px;font-size:12px;color:var(--muted);text-align:left}
 </style>
 </head>
 <body>
@@ -214,7 +224,18 @@
     <p id="home-sub">Дом не выдают готовым: сначала собери дерево, камень и кристаллы.</p>
     <div id="home-stages"></div>
     <button class="btn" id="home-build">Построить</button>
+    <button class="btn ghost" id="home-craft">🔨 Мастерить на верстаке</button>
     <button class="btn ghost" id="home-close">Закрыть</button>
+  </div>
+</div>
+
+<div class="sheet" id="craft-sheet">
+  <div class="sheet-in">
+    <h2>Верстак</h2>
+    <p id="craft-sub">Сырьё превращается в доски, блоки и стекло. Из них строится дом.</p>
+    <div id="craft-list"></div>
+    <div class="craft-bag" id="craft-bag"></div>
+    <button class="btn ghost" id="craft-close">Закрыть</button>
   </div>
 </div>
 
@@ -343,6 +364,8 @@ const ZONES = [
   { id: 'workshop', name: 'Мастерская', x: 31, z: -18, r: 12 },
   { id: 'hill', name: 'Тихий холм', x: -5, z: -31, r: 15 },
   { id: 'bridge', name: 'Мост', x: -2, z: 33, r: 12 },
+  { id: 'mill', name: 'Старая мельница', x: -46, z: -14, r: 13 },
+  { id: 'grove', name: 'Роща', x: 36, z: 40, r: 12 },
 ];
 const LANTERN_SPOTS = [
   { x: -6, z: 6, zone: 'plaza' }, { x: 7, z: 5, zone: 'plaza' }, { x: 0, z: -8, zone: 'plaza' },
@@ -351,13 +374,23 @@ const LANTERN_SPOTS = [
   { x: 28, z: -16, zone: 'workshop' }, { x: 35, z: -22, zone: 'workshop' },
   { x: -7, z: -27, zone: 'hill' }, { x: -1, z: -36, zone: 'hill' },
   { x: -2, z: 29, zone: 'bridge' },
+  { x: -42, z: -9, zone: 'mill' }, { x: -49, z: -19, zone: 'mill' },
+  { x: 33, z: 37, zone: 'grove' }, { x: 39, z: 44, zone: 'grove' },
+  { x: -40, z: 10, zone: 'garden' }, { x: 44, z: -4, zone: 'workshop' },
 ];
 const HOUSES = [
   { x: -34, z: 24, wall: 'mint', rot: 0.6, w: 6, h: 4, d: 5 },
   { x: 36, z: 22, wall: 'night', rot: -0.6, w: 6, h: 4, d: 5 },
   { x: 38, z: -26, wall: 'berry', rot: -2.2, w: 7, h: 4.5, d: 5.5 },
   { x: -10, z: -40, wall: 'wood', rot: 0.1, w: 5, h: 5.5, d: 5 },
+  { x: -52, z: 10, wall: 'mint', rot: 0.9, w: 6, h: 4, d: 5 },
+  { x: -24, z: 46, wall: 'berry', rot: 0.2, w: 6, h: 4.5, d: 5 },
+  { x: 50, z: -2, wall: 'wood', rot: -1.2, w: 5.5, h: 4, d: 5 },
+  { x: 16, z: -46, wall: 'night', rot: 3.0, w: 6, h: 4.5, d: 5 },
 ];
+
+/* Верстак стоит в мастерской: там сырьё становится материалами. */
+const BENCH = { x: 34, z: -13.5, r: 1.5 };
 
 /* ---------- рендер ---------- */
 const canvas = $('#c');
@@ -369,11 +402,14 @@ renderer.toneMappingExposure = 1.3;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+/* один простой материал на все деревянные/каменные мелочи */
+const stdMat = (color, rough = 0.85) => new THREE.MeshStandardMaterial({ color, roughness: rough });
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#0a1020');
-scene.fog = new THREE.Fog('#0d1526', 46, 130);
+scene.fog = new THREE.Fog('#0d1526', 62, 190);
 
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 520);
 
 const hemi = new THREE.HemisphereLight('#5b74a8', '#16202f', 1.5);
 scene.add(hemi);
@@ -384,7 +420,7 @@ moonLight.position.set(-40, 60, 30);
 moonLight.castShadow = true;
 moonLight.shadow.mapSize.set(1024, 1024);
 const sc = moonLight.shadow.camera;
-sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 1; sc.far = 200;
+sc.left = -92; sc.right = 92; sc.top = 92; sc.bottom = -92; sc.near = 1; sc.far = 280;
 scene.add(moonLight);
 
 /* небо: звёзды + луна */
@@ -414,14 +450,14 @@ scene.add(moonLight);
 
 /* земля с холмами по краям */
 (function ground() {
-  const g = new THREE.PlaneGeometry(190, 190, 60, 60);
+  const g = new THREE.PlaneGeometry(280, 280, 72, 72);
   g.rotateX(-Math.PI / 2);
   const p = g.attributes.position, cols = [];
   const c1 = new THREE.Color('#2a4237'), c2 = new THREE.Color('#406b59');
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), d = Math.hypot(x, z);
-    const edge = Math.max(0, (d - 42) / 46);
-    const h = Math.pow(edge, 2) * 16 + Math.sin(x * 0.15) * Math.cos(z * 0.13) * 0.3;
+    const edge = Math.max(0, (d - 58) / 56);
+    const h = Math.pow(edge, 2) * 18 + Math.sin(x * 0.15) * Math.cos(z * 0.13) * 0.3;
     p.setY(i, h);
     const c = c1.clone().lerp(c2, 0.5 + 0.5 * Math.sin(x * 0.09 + z * 0.07));
     cols.push(c.r, c.g, c.b);
@@ -460,7 +496,8 @@ scene.add(moonLight);
   });
 })();
 
-/* деревья */
+/* деревья; стволы запоминаем — в них нельзя пройти насквозь */
+const treeSpots = [];
 (function trees() {
   const trunkGeo = new THREE.CylinderGeometry(0.18, 0.26, 1.6, 6);
   const crownGeo = new THREE.ConeGeometry(1.5, 3.4, 7);
@@ -468,20 +505,22 @@ scene.add(moonLight);
   const crownMat = new THREE.MeshStandardMaterial({
   color: '#356b55', roughness: 1, emissive: new THREE.Color('#122a22'), emissiveIntensity: 1,
 });
-  const N = 90;
+  const N = 150;
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, N);
   const crowns = new THREE.InstancedMesh(crownGeo, crownMat, N);
   crowns.castShadow = true;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
   let i = 0;
   while (i < N) {
-    const a = Math.random() * Math.PI * 2, r = 20 + Math.random() * 26;
+    const a = Math.random() * Math.PI * 2, r = 22 + Math.random() * 36;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (ZONES.some(zn => Math.hypot(x - zn.x, z - zn.z) < zn.r * 0.8)) continue;
     if (HOUSES.some(h => Math.hypot(x - h.x, z - h.z) < 7)) continue;
     if (Math.hypot(x - 27, z - 15) < 10) continue;
     if (Math.abs(z - 33) < 4 && Math.abs(x + 2) < 16) continue;
+    if (Math.hypot(x - BENCH.x, z - BENCH.z) < 4.5) continue;
     const k = 0.75 + Math.random() * 0.9;
+    treeSpots.push({ x, z, r: 0.55 });
     s.set(k, k, k);
     m.compose(new THREE.Vector3(x, 0.8 * k, z), q, s);
     trunks.setMatrixAt(i, m);
@@ -661,6 +700,67 @@ const fire = { light: null, flame: null };
     head.position.set(x, 0.36, z);
     scene.add(stem, head);
   }
+})();
+
+/* старая мельница: каменное основание, деревянный корпус, крылья */
+let millBlades = null;
+(function mill() {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.9, 3.2, 10), stdMat('#8d94a3', 0.95));
+  base.position.y = 1.6; base.castShadow = true; g.add(base);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.4, 4.2, 10), stdMat('#8a6642', 0.9));
+  body.position.y = 5.2; body.castShadow = true; g.add(body);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.3, 2.2, 10), stdMat('#5a4126', 0.95));
+  roof.position.y = 8.4; roof.castShadow = true; g.add(roof);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.9, 0.2), stdMat('#3b2416', 0.85));
+  door.position.set(0, 0.95, 2.75); g.add(door);
+  const win = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.16),
+    new THREE.MeshStandardMaterial({ color: '#ffd489', emissive: '#ffae3d', emissiveIntensity: 1.2 }));
+  win.position.set(0, 5.4, 2.05); g.add(win);
+
+  const hub = new THREE.Group();
+  hub.position.set(0, 6.4, 2.3);
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.6, 8), stdMat('#4a3527', 0.9));
+  axle.rotation.x = Math.PI / 2; hub.add(axle);
+  const bladeMat = stdMat('#c89a63', 0.9);
+  for (let i = 0; i < 4; i++) {
+    const arm = new THREE.Group();
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 5.2, 0.12), bladeMat);
+    spar.position.y = 2.6; arm.add(spar);
+    const sail = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.4, 0.06), stdMat('#e9e3da', 0.95));
+    sail.position.set(0.65, 2.4, 0.05); arm.add(sail);
+    arm.rotation.z = (i / 4) * Math.PI * 2;
+    hub.add(arm);
+  }
+  g.add(hub);
+  millBlades = hub;
+
+  g.position.set(-46, 0, -14);
+  g.rotation.y = 0.7;
+  scene.add(g);
+})();
+
+/* роща: круг высоких деревьев и камень в середине */
+(function grove() {
+  const trunkGeo = new THREE.CylinderGeometry(0.2, 0.3, 2.4, 6);
+  const crownGeo = new THREE.ConeGeometry(1.7, 4.2, 7);
+  const trunkMat = stdMat('#4a3527', 1);
+  const crownMat = new THREE.MeshStandardMaterial({
+    color: '#2f6249', roughness: 1, emissive: new THREE.Color('#0f2620'), emissiveIntensity: 1 });
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.2;
+    const r = 7.4 + (i % 3) * 0.5;
+    const x = 36 + Math.cos(a) * r, z = 40 + Math.sin(a) * r;
+    const k = 0.9 + (i % 4) * 0.12;
+    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+    trunk.position.set(x, 1.2 * k, z); trunk.scale.setScalar(k); trunk.castShadow = true;
+    const crown = new THREE.Mesh(crownGeo, crownMat);
+    crown.position.set(x, (2.4 + 2.1) * k, z); crown.scale.setScalar(k); crown.castShadow = true;
+    scene.add(trunk, crown);
+  }
+  const stone = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.5, 9), stdMat('#8d94a3', 0.95));
+  stone.position.set(36, 0.25, 40); stone.castShadow = true; stone.receiveShadow = true;
+  scene.add(stone);
 })();
 
 /* дома */
@@ -994,7 +1094,7 @@ function setAvatar(id, opts) {
 setAvatar(S.world.avatar || 'fox', { silent: true });
 
 /* ---------- стройка: свой городок ---------- */
-const BUILD_MAX = 90, BUILD_GRID = 2, BUILD_R = 42;
+const BUILD_MAX = 90, BUILD_GRID = 2, BUILD_R = 58;
 const BUILD_TYPES = {
   house:   { name: 'Домик',    icon: '🏠', radius: 3.3 },
   lantern: { name: 'Фонарь',   icon: '🔦', radius: 0.7 },
@@ -1004,8 +1104,6 @@ const BUILD_TYPES = {
   flowers: { name: 'Цветы',    icon: '🌸', radius: 0.8 },
 };
 const BUILD_KEYS = Object.keys(BUILD_TYPES);
-
-const stdMat = (color, rough = 0.85) => new THREE.MeshStandardMaterial({ color, roughness: rough });
 
 function bHouse(color) {
   const g = new THREE.Group();
@@ -1109,6 +1207,9 @@ function rebuildObstacles() {
   for (const h of HOUSES) list.push({ x: h.x, z: h.z, r: 4.6 });
   list.push({ x: MY_HOUSE.x, z: MY_HOUSE.z, r: 4.4 });
   for (const l of lanterns) list.push({ x: l.x, z: l.z, r: 0.55 });
+  for (const t of treeSpots) list.push(t);
+  list.push({ x: BENCH.x, z: BENCH.z, r: BENCH.r });
+  list.push({ x: -46, z: -14, r: 3.1 }, { x: 36, z: 40, r: 1.8 });
   if (S.world.home && S.world.home.stage >= 2) {
     list.push({ x: S.world.home.x, z: S.world.home.z, r: 3.0 });
   }
@@ -1131,7 +1232,7 @@ function spawnBuild(o) {
   obstaclesDirty = true;
   if (o.t === 'lantern') {
     const glassMat = g.userData.glassMat;
-    const l = { id: 'b_' + builtMeshes.length, zone: 'own', x: o.x, z: o.z, build: true,
+    const l = { id: 'b_' + builtMeshes.length, zone: 'own', x: o.x, z: o.z, build: o,
       glassMat, lit: !!o.lit, marker: null, light: null };
     if (o.lit) glassMat.emissiveIntensity = 0.95;
     lanterns.push(l);
@@ -1155,6 +1256,9 @@ const RES_SPOTS = [
   ['stone', 6, -18], ['stone', -6, -22], ['stone', 18, 22], ['stone', -18, -18],
   ['stone', 12, 8], ['stone', -4, 12],
   ['crystal', -8, 30], ['crystal', 28, -16], ['crystal', -28, -22], ['crystal', 16, 20],
+  ['wood', -44, 22], ['wood', 40, 30], ['wood', -38, -34], ['wood', 52, 12],
+  ['stone', -52, -4], ['stone', 44, -30], ['stone', 8, 50],
+  ['crystal', -34, 40], ['crystal', 44, 36], ['crystal', -44, -34],
 ];
 
 function makeWoodPile() {
@@ -1214,9 +1318,43 @@ const resNodes = RES_SPOTS.map(([kind, x, z]) => {
   return node;
 });
 
+/* верстак в мастерской: стол, полка, инструмент */
+(function workbench() {
+  const g = new THREE.Group();
+  const wood = stdMat('#8a6642', 0.9);
+  const dark = stdMat('#5a4126', 0.95);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 1.1), wood);
+  top.position.y = 0.95; top.castShadow = true; g.add(top);
+  [[-1.05, -0.42], [1.05, -0.42], [-1.05, 0.42], [1.05, 0.42]].forEach(([x, z]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.16), dark);
+    leg.position.set(x, 0.475, z); leg.castShadow = true; g.add(leg);
+  });
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 0.9), dark);
+  shelf.position.set(0, 0.42, 0); g.add(shelf);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.34), wood);
+  board.position.set(-0.25, 1.07, 0.1); board.rotation.y = 0.16; g.add(board);
+  const saw = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.16), stdMat('#b9c2cf', 0.45));
+  saw.position.set(0.66, 1.09, -0.12); saw.rotation.y = -0.32; g.add(saw);
+  const log = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.9, 7), stdMat('#6b4a2f', 0.95));
+  log.rotation.z = Math.PI / 2; log.position.set(-0.1, 1.1, -0.3); g.add(log);
+  const lampMat = new THREE.MeshStandardMaterial({
+    color: '#ffd489', emissive: '#ffae3d', emissiveIntensity: 1.1, roughness: 0.5 });
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), lampMat);
+  lamp.position.set(1.0, 1.62, 0); g.add(lamp);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.2, 6), dark);
+  post.position.set(1.0, 1.0, 0); g.add(post);
+  const glow = new THREE.PointLight('#ffb347', 1.6, 8, 2);
+  glow.position.set(1.0, 1.6, 0); g.add(glow);
+  g.position.set(BENCH.x, 0, BENCH.z);
+  g.rotation.y = -0.9;
+  scene.add(g);
+})();
+
 function renderRes() {
   const r = S.world.res;
-  $('#h-res').textContent = r.wood + ' дер · ' + r.stone + ' кам · ' + r.crystal + ' кр';
+  const parts = [r.wood + ' дер', r.stone + ' кам', r.crystal + ' кр'];
+  BLD.MAT_KEYS.forEach(k => { if (r[k]) parts.push(r[k] + ' ' + BLD.MATERIALS[k].short); });
+  $('#h-res').textContent = parts.join(' · ');
 }
 
 function gatherRes(node) {
@@ -1366,7 +1504,7 @@ function placeHome() {
   save();
   shareHome();
   openHomeSheet();
-  toast('Место выбрано. Теперь собери дерево и поставь шалаш');
+  toast('Место выбрано. Собери сырьё и натеши досок на верстаке');
   log('home_place', { x: Math.round(x), z: Math.round(z) });
 }
 
@@ -1398,7 +1536,7 @@ function renderHomeSheet() {
   $('#home-title').textContent = info.done ? 'Мой дом готов' : 'Мой дом: ' + info.name;
   $('#home-sub').textContent = info.done
     ? 'Всё построено. Приходи сюда вечером — фонарь горит.'
-    : (info.next ? info.next.hint : '');
+    : (info.next ? info.next.hint + ' Материалы делают на верстаке.' : '');
 
   BLD.STAGES.forEach((st, i) => {
     const row = document.createElement('div');
@@ -1425,9 +1563,58 @@ function renderHomeSheet() {
   const lackKeys = Object.keys(lack);
   btn.disabled = lackKeys.length > 0;
   btn.textContent = lackKeys.length
-    ? 'Не хватает: ' + lackKeys.map(k => lack[k] + ' ' + BLD.RESOURCES[k].short).join(', ')
+    ? 'Не хватает: ' + lackKeys.map(k => lack[k] + ' ' + BLD.ALL[k].short).join(', ')
     : 'Построить: ' + info.next.name;
 }
+
+/* ---------- верстак: сырьё → материалы ---------- */
+function outText(out) {
+  return Object.keys(out).map(k => out[k] + ' ' + BLD.MATERIALS[k].short).join(' + ');
+}
+
+function renderCraftSheet() {
+  const box = $('#craft-list');
+  box.textContent = '';
+  BLD.RECIPES.forEach(r => {
+    const row = document.createElement('div');
+    row.className = 'craft-row';
+    const info = document.createElement('div');
+    info.className = 'craft-info';
+    const name = document.createElement('b');
+    name.textContent = r.name;
+    const cost = document.createElement('span');
+    cost.textContent = BLD.costText(r.cost) + ' → ' + outText(r.out);
+    info.append(name, cost);
+    const btn = document.createElement('button');
+    btn.className = 'craft-btn';
+    const can = BLD.craftable(S.world.res, r.id);
+    btn.disabled = can === 0;
+    btn.textContent = can ? 'Сделать' : 'нет сырья';
+    btn.addEventListener('click', () => {
+      const res = BLD.craft(S.world.res, r.id);
+      if (!res) { toast('Не хватает сырья'); return; }
+      S.world.res = res.inv;
+      save();
+      renderRes();
+      renderCraftSheet();
+      renderHomeSheet();
+      toast('Готово: ' + outText(r.out));
+      log('craft', { recipe: r.id });
+    });
+    row.append(info, btn);
+    box.appendChild(row);
+  });
+  $('#craft-bag').textContent = 'В сумке: ' + BLD.inventoryText(S.world.res);
+}
+
+function openCraftSheet() {
+  renderCraftSheet();
+  $('#home-sheet').classList.remove('on');
+  $('#craft-sheet').classList.add('on');
+}
+
+$('#craft-close').addEventListener('click', () => $('#craft-sheet').classList.remove('on'));
+$('#home-craft').addEventListener('click', openCraftSheet);
 
 function openHomeSheet() {
   renderHomeSheet();
@@ -1466,6 +1653,9 @@ renderHome();
 
 const EXCLUDE = [
   { x: MY_HOUSE.x, z: MY_HOUSE.z, r: 6.0 },
+  { x: BENCH.x, z: BENCH.z, r: 2.6 },
+  { x: -46, z: -14, r: 4.6 },
+  { x: 36, z: 40, r: 3.2 },
   ...HOUSES.map(h => ({ x: h.x, z: h.z, r: 6.2 })),
   { x: 27, z: 15, r: 8.2 },
   { x: 0, z: 0, r: 3.6 },
@@ -1692,7 +1882,7 @@ const hour0 = S.world.hour == null ? HOUR_START : S.world.hour;
 
 const population = LIFE.createPopulation({
   seed: ((S.child.createdAt || 7) % 100000) + 1,
-  count: 14,
+  count: 18,
   hour: hour0,
   known: S.world.kids,
 });
@@ -2246,6 +2436,7 @@ function tryInteract() {
   if (state.near && state.nearType === 'lantern') return collect(state.near);
   if (state.nearType === 'res') return gatherRes(state.near);
   if (state.nearType === 'kid') return talkTo(state.near);
+  if (state.nearType === 'bench') return openCraftSheet();
   if (state.nearType === 'door') return openDoor();
 }
 /* выбор зверька */
@@ -2316,7 +2507,7 @@ $('#btn-exit').onclick = () => {
 /* ---------- цикл ---------- */
 const clock = new THREE.Clock();
 const tmpV = new THREE.Vector3();
-const CAM_MIN = 3.6, WORLD_R = 44;
+const CAM_MIN = 3.6, WORLD_R = 62;
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -2330,6 +2521,7 @@ resize();
 function tick() {
   const dt = Math.min(0.05, clock.getDelta());
   state.t += dt;
+  if (millBlades) millBlades.rotation.z += dt * 0.5;
 
   /* ввод */
   let ix = 0, iz = 0;
@@ -2450,6 +2642,8 @@ function tick() {
       const d = Math.hypot(p.x - k.x, p.z - k.z);
       if (d < 2.4 && d < best) { best = d; near = k; nearType = 'kid'; }
     }
+    const bd = Math.hypot(p.x - BENCH.x, p.z - BENCH.z);
+    if (bd < 3.4 && bd < best) { best = bd; near = BENCH; nearType = 'bench'; }
     /* дверь — только если рядом нет ничего более близкого */
     if (!nearType && best > 2 && nearDoor()) nearType = 'door';
   }
@@ -2469,6 +2663,10 @@ function tick() {
     prompt.classList.add('on');
     $('#prompt-text').textContent = 'Собрать: ' + BLD.RESOURCES[near.kind].name.toLowerCase();
     $('#act').textContent = 'Собрать';
+  } else if (nearType === 'bench') {
+    prompt.classList.add('on');
+    $('#prompt-text').textContent = 'Верстак: доски, блоки, стекло';
+    $('#act').textContent = 'Мастерить';
   } else if (nearType === 'door') {
     prompt.classList.add('on');
     $('#prompt-text').textContent = 'Войти в домик';
@@ -2666,6 +2864,29 @@ if (qs.has('res')) {
   const n = Math.max(0, Math.min(99, Number(qs.get('res')) || 0));
   BLD.RES_KEYS.forEach(k => { S.world.res[k] = n; });
   renderRes();
+}
+if (qs.has('mat')) {
+  /* QA: выдать материалы, чтобы проверить стройку без верстака */
+  const n = Math.max(0, Math.min(99, Number(qs.get('mat')) || 0));
+  BLD.MAT_KEYS.forEach(k => { S.world.res[k] = n; });
+  renderRes();
+}
+if (qs.has('lantern')) {
+  /* QA: поставить свой фонарь в точке x,z — проверка зажигания своих фонарей */
+  const parts = (qs.get('lantern') || '0,0').split(',').map(Number);
+  const o = { t: 'lantern', x: parts[0] || 0, z: parts[1] || 0, r: 0, lit: false };
+  S.world.build.push(o);
+  spawnBuild(o);
+  obstaclesDirty = true;
+  save();
+}
+if (qs.has('home')) {
+  /* QA: дом уже выбран на месте, лист открыт — проверяем стройку по этапам */
+  const parts = (qs.get('home') || '0,0').split(',').map(Number);
+  S.world.home = { x: parts[0] || 0, z: parts[1] || 0, r: 0, stage: 0, color: 'green' };
+  renderHome();
+  save();
+  setTimeout(openHomeSheet, 900);
 }
 if (qs.has('talk')) {
   /* QA: подойти к ближайшему ребёнку и открыть разговор */

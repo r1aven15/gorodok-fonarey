@@ -154,14 +154,26 @@
       const p = Life.createPopulation({ seed: 8 });
       const all = new Set();
       Object.values(Life.PHRASES).forEach(list => list.forEach(x => all.add(x)));
-      run(p, 60, { hour: 19, player: { x: 0, z: 0 } });
-      let seen = 0;
-      for (const k of p.kids) {
-        if (!k.say) continue;
-        seen++;
-        ok(all.has(k.say.text), 'фраза не из банка: ' + k.say.text);
+      const seen = new Set();
+      for (let i = 0; i < 60 * 60; i++) {
+        Life.step(p, 1 / 60, { hour: 19, player: { x: 0, z: 0 } });
+        for (const k of p.kids) {
+          if (!k.say) continue;
+          ok(all.has(k.say.text), 'фраза не из банка: ' + k.say.text);
+          seen.add(k.say.text);
+        }
       }
-      ok(seen > 0, 'за минуту никто ничего не сказал');
+      ok(seen.size > 0, 'за минуту никто ничего не сказал');
+    });
+
+    t('большой городок: дети всё равно находят друг друга', () => {
+      const p = Life.createPopulation({ seed: 11, count: 18, hour: 17 });
+      let chats = 0;
+      for (let i = 0; i < 120 * 60; i++) {
+        Life.step(p, 1 / 60, { hour: 17, player: { x: 0, z: 0 } });
+        chats += p.events.filter(e => e.type === 'chat').length;
+      }
+      ok(chats >= 5, 'за две минуты должно быть несколько разговоров, а было ' + chats);
     });
 
     t('pickPhrase: неизвестный тип не падает', () => {
@@ -173,7 +185,8 @@
     t('crowdSize: ночью детей меньше, чем вечером', () => {
       ok(Life.crowdSize(23) < Life.crowdSize(20), 'ночь 23 vs вечер 20');
       ok(Life.crowdSize(3) < Life.crowdSize(17), 'ночь 3 vs день 17');
-      eq(Life.crowdSize(23), 2);
+      ok(Life.crowdSize(23) <= 4, 'ночью на улице почти никого: ' + Life.crowdSize(23));
+      ok(Life.crowdSize(17) >= 12, 'днём городок полный: ' + Life.crowdSize(17));
     });
 
     t('spotsFor: костёр доступен вечером и недоступен утром', () => {
