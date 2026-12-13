@@ -119,6 +119,20 @@
   #err{position:fixed;left:12px;right:12px;bottom:12px;background:#3a1420;border:1px solid #ff6b8a;
     color:#ffd7e0;padding:10px 12px;border-radius:12px;font:12px/1.4 monospace;display:none;z-index:20;
     white-space:pre-wrap;max-height:40vh;overflow:auto}
+  .net-state{font-size:13px;padding:9px 12px;border-radius:10px;margin:2px 0 10px;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:#9fb0cc}
+  .net-state[data-state="host"],.net-state[data-state="guest"]{color:#8ee6b0;
+    background:rgba(110,231,168,.10);border-color:rgba(110,231,168,.3)}
+  .net-state[data-state="peer"]{color:#ffd07a;background:rgba(255,200,97,.12);
+    border-color:rgba(255,200,97,.35)}
+  .net-state[data-state="error"]{color:#ffb0c0;background:rgba(255,107,138,.1);
+    border-color:rgba(255,107,138,.3)}
+  .hstage{display:flex;gap:10px;justify-content:space-between;align-items:baseline;
+    padding:9px 12px;border-radius:11px;background:rgba(255,255,255,.045);
+    border:1px solid rgba(255,255,255,.07);margin-bottom:7px;font-size:14px}
+  .hstage.done{color:#8ee6b0;background:rgba(110,231,168,.10);border-color:rgba(110,231,168,.3)}
+  .hstage.next{color:#ffd07a;background:rgba(255,200,97,.12);border-color:rgba(255,200,97,.4)}
+  .hstage-cost{font-size:12px;opacity:.75;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -129,6 +143,7 @@
     <span class="pill" id="h-day">День 1</span>
     <span class="pill" id="h-sparks">✦ 0/12</span>
     <span class="pill" id="h-coins">● 0</span>
+    <span class="pill" id="h-res" title="Что собрано">дер 0 · кам 0 · кр 0</span>
   </div>
   <div class="hud-right">
     <button id="btn-friends" title="Друзья в городке" aria-label="Друзья в городке"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9.5" r="2.2"/><path d="M15.2 14.3c2.7.4 4.8 2.7 4.8 5.2"/></svg></button>
@@ -137,6 +152,11 @@
         <ellipse cx="6.6" cy="9.2" rx="2.2" ry="2.9"/><ellipse cx="12" cy="7" rx="2.3" ry="3"/>
         <ellipse cx="17.4" cy="9.2" rx="2.2" ry="2.9"/>
         <path d="M12 12.2c3.3 0 5.6 2.3 5.6 4.6 0 2-1.6 3.2-3.4 3.2-1 0-1.6-.4-2.2-.4s-1.2.4-2.2.4c-1.8 0-3.4-1.2-3.4-3.2 0-2.3 2.3-4.6 5.6-4.6z"/>
+      </svg>
+    </button>
+    <button id="btn-home" title="Мой дом" aria-label="Мой дом">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+        <path d="M12 3.2 2.8 10.6a1 1 0 0 0 .6 1.8H5v7.2a1 1 0 0 0 1 1h4.2v-5h3.6v5H18a1 1 0 0 0 1-1v-7.2h1.6a1 1 0 0 0 .6-1.8z"/>
       </svg>
     </button>
     <button id="btn-build" title="Строить" aria-label="Строить">
@@ -171,6 +191,7 @@
       <input id="room-input" maxlength="4" placeholder="КОД" autocomplete="off">
       <button class="btn" id="room-go">Зайти</button>
     </div>
+    <div id="net-state" class="net-state">Ищу друзей…</div>
     <div id="friends-list" class="friends-list"></div>
     <button class="btn" id="friends-hi">Сказать «Привет!»</button>
     <div class="caps" id="caps"></div>
@@ -184,6 +205,16 @@
     <p id="talk-text">Привет!</p>
     <div id="talk-choices"></div>
     <button class="btn ghost" id="talk-close">Уйти</button>
+  </div>
+</div>
+
+<div class="sheet" id="home-sheet">
+  <div class="sheet-in">
+    <h2 id="home-title">Мой дом</h2>
+    <p id="home-sub">Дом не выдают готовым: сначала собери дерево, камень и кристаллы.</p>
+    <div id="home-stages"></div>
+    <button class="btn" id="home-build">Построить</button>
+    <button class="btn ghost" id="home-close">Закрыть</button>
   </div>
 </div>
 
@@ -239,7 +270,9 @@
 
 <script src="core.js"></script>
 <script src="life.js"></script>
+<script src="vendor/peerjs.min.js"></script>
 <script src="social.js"></script>
+<script src="build.js"></script>
 <script type="module">
 import * as THREE from './vendor/three.module.js';
 
@@ -1076,6 +1109,9 @@ function rebuildObstacles() {
   for (const h of HOUSES) list.push({ x: h.x, z: h.z, r: 4.6 });
   list.push({ x: MY_HOUSE.x, z: MY_HOUSE.z, r: 4.4 });
   for (const l of lanterns) list.push({ x: l.x, z: l.z, r: 0.55 });
+  if (S.world.home && S.world.home.stage >= 2) {
+    list.push({ x: S.world.home.x, z: S.world.home.z, r: 3.0 });
+  }
   for (const m of builtMeshes) {
     const b = m.userData.build;
     list.push({ x: b.x, z: b.z, r: BUILD_TYPES[b.t].radius * 0.85 });
@@ -1104,6 +1140,329 @@ function spawnBuild(o) {
   return g;
 }
 S.world.build.forEach(spawnBuild);
+
+/* ==================== ресурсы и свой дом ==================== */
+const BLD = window.LanternBuild;
+
+S.world.res = BLD.normalizeInventory(S.world.res);
+if (S.world.home === undefined) S.world.home = null;
+
+const RES_GAIN = { wood: 2, stone: 2, crystal: 1 };
+const RES_WAIT = { wood: 20, stone: 26, crystal: 42 };
+const RES_SPOTS = [
+  ['wood', 18, -8], ['wood', 24, 4], ['wood', -20, 6], ['wood', -26, -8],
+  ['wood', 10, 26], ['wood', -14, 18], ['wood', 30, -6], ['wood', -30, 10],
+  ['stone', 6, -18], ['stone', -6, -22], ['stone', 18, 22], ['stone', -18, -18],
+  ['stone', 12, 8], ['stone', -4, 12],
+  ['crystal', -8, 30], ['crystal', 28, -16], ['crystal', -28, -22], ['crystal', 16, 20],
+];
+
+function makeWoodPile() {
+  const g = new THREE.Group();
+  const bark = stdMat('#6b4a2f', 0.95);
+  const cut = stdMat('#c89a63', 0.9);
+  for (let i = 0; i < 3; i++) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 1.5, 7), bark);
+    log.rotation.z = Math.PI / 2;
+    log.position.set(0, 0.19 + i * 0.34, (i - 1) * 0.3);
+    log.castShadow = true;
+    g.add(log);
+    const end = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.06, 7), cut);
+    end.rotation.z = Math.PI / 2;
+    end.position.set(0.76, 0.19 + i * 0.34, (i - 1) * 0.3);
+    g.add(end);
+  }
+  return g;
+}
+
+function makeStonePile() {
+  const g = new THREE.Group();
+  const rock = stdMat('#8d94a3', 0.95);
+  const dark = stdMat('#6d7484', 0.95);
+  [[0, 0.3, 0, 0.55], [0.55, 0.22, 0.25, 0.36], [-0.45, 0.2, 0.3, 0.32], [0.1, 0.18, -0.5, 0.28]]
+    .forEach(([x, y, z, r], i) => {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), i % 2 ? dark : rock);
+      m.position.set(x, y, z);
+      m.rotation.set(x * 3, y * 5, z * 4);
+      m.castShadow = true;
+      g.add(m);
+    });
+  return g;
+}
+
+function makeCrystal() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#9fe4ff', emissive: '#3fb6e8', emissiveIntensity: 1.1, roughness: 0.25, metalness: 0.1 });
+  const main = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), mat);
+  main.position.y = 0.75; main.scale.y = 1.5; g.add(main);
+  [[-0.4, 0.35, 0.2, 0.3], [0.38, 0.3, -0.15, 0.26]].forEach(([x, y, z, r]) => {
+    const s = new THREE.Mesh(new THREE.OctahedronGeometry(r, 0), mat);
+    s.position.set(x, y, z); s.scale.y = 1.3; s.rotation.z = x; g.add(s);
+  });
+  g.userData.spin = main;
+  return g;
+}
+
+const resNodes = RES_SPOTS.map(([kind, x, z]) => {
+  const mesh = kind === 'wood' ? makeWoodPile() : kind === 'stone' ? makeStonePile() : makeCrystal();
+  mesh.position.set(x, 0, z);
+  mesh.rotation.y = (Math.abs(x * 7 + z * 13) % 628) / 100;
+  scene.add(mesh);
+  const node = { kind, x, z, mesh, ready: true, t: 0 };
+  mesh.userData.res = node;
+  return node;
+});
+
+function renderRes() {
+  const r = S.world.res;
+  $('#h-res').textContent = r.wood + ' дер · ' + r.stone + ' кам · ' + r.crystal + ' кр';
+}
+
+function gatherRes(node) {
+  if (!node || !node.ready) return;
+  const got = BLD.gather(S.world.res, node.kind, RES_GAIN[node.kind]);
+  node.ready = false;
+  node.t = RES_WAIT[node.kind];
+  node.mesh.visible = false;
+  save();
+  renderRes();
+  toast('+' + got + ' ' + BLD.RESOURCES[node.kind].name.toLowerCase());
+  log('res_gather', { res: node.kind, got, total: S.world.res[node.kind] });
+}
+
+/* ---------- дом ---------- */
+const HOME_R = 3.4;
+let homeGroup = null;
+let homeGhost = null;
+
+function makeHomeMesh(stage, color) {
+  const g = new THREE.Group();
+  const wall = stdMat(WALL_COLORS[color] || '#8a6642');
+  const wood = stdMat('#7a5230', 0.95);
+
+  if (stage >= 1) {
+    /* шалаш: наклонные жерди и «крыша» из веток */
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.4, 5), wood);
+      stick.position.set(Math.cos(a) * 0.85, 1.0, Math.sin(a) * 0.85);
+      stick.rotation.set(Math.sin(a) * 0.42, 0, -Math.cos(a) * 0.42);
+      stick.castShadow = true;
+      g.add(stick);
+    }
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.7, 7), stdMat('#3f6b3a', 0.95));
+    cap.position.y = 2.15; cap.castShadow = true; g.add(cap);
+  }
+
+  if (stage >= 2) {
+    const w = 4.6, h = 2.9, d = 4.2;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wall);
+    body.position.y = h / 2; body.castShadow = body.receiveShadow = true; g.add(body);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, h + 0.3, 0.26), wood);
+      post.position.set(sx * (w / 2 - 0.13), (h + 0.3) / 2, sz * (d / 2 - 0.13));
+      post.castShadow = true; g.add(post);
+    });
+  }
+
+  if (stage >= 3) {
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.0, 2.0, 4), stdMat('#5f3a26', 0.9));
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 3.9; roof.castShadow = true; g.add(roof);
+  }
+
+  if (stage >= 4) {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.1, 0.16), stdMat('#3b2416', 0.8));
+    door.position.set(0, 1.05, 2.12); g.add(door);
+    const winMat = new THREE.MeshStandardMaterial({
+      color: '#ffd489', emissive: '#ffae3d', emissiveIntensity: 1.3, roughness: 0.5 });
+    [[-1.3, 1.9], [1.3, 1.9]].forEach(([x, y]) => {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.1), winMat);
+      win.position.set(x, y, 2.14); g.add(win);
+    });
+  }
+
+  if (stage >= 5) {
+    const lamp = bLantern();
+    lamp.position.set(2.9, 0, 1.9);
+    lamp.scale.setScalar(0.9);
+    g.add(lamp);
+    const light = new THREE.PointLight('#ffb347', 2.6, 12, 2);
+    light.position.set(2.9, 2.6, 1.9);
+    g.add(light);
+  }
+
+  if (stage >= 6) {
+    const petal = [stdMat('#ff8fb1'), stdMat('#ffd479'), stdMat('#b48cff')];
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.3;
+      const r = 3.3 + (i % 3) * 0.35;
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 4), stdMat('#4e7a3f'));
+      stem.position.set(Math.cos(a) * r, 0.25, Math.sin(a) * r);
+      g.add(stem);
+      const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), petal[i % 3]);
+      head.position.set(Math.cos(a) * r, 0.55, Math.sin(a) * r);
+      g.add(head);
+    }
+  }
+
+  return g;
+}
+
+function renderHome() {
+  if (homeGroup) { scene.remove(homeGroup); homeGroup = null; }
+  const home = S.world.home;
+  if (!home) return;
+  homeGroup = makeHomeMesh(home.stage, home.color);
+  homeGroup.position.set(home.x, 0, home.z);
+  homeGroup.rotation.y = home.r || 0;
+  scene.add(homeGroup);
+  obstaclesDirty = true;
+}
+
+function canPlaceHome(x, z) {
+  if (x * x + z * z > (BUILD_R - HOME_R) * (BUILD_R - HOME_R)) return false;
+  for (const e of EXCLUDE) {
+    const dx = x - e.x, dz = z - e.z, r = e.r + HOME_R - 1;
+    if (dx * dx + dz * dz < r * r) return false;
+  }
+  for (const o of S.world.build) {
+    const dx = x - o.x, dz = z - o.z, r = BUILD_TYPES[o.t].radius + HOME_R - 1;
+    if (dx * dx + dz * dz < r * r) return false;
+  }
+  for (const pv of peerViews.values()) {
+    const h = pv.peer.home;
+    if (!h) continue;
+    const dx = x - h.x, dz = z - h.z;
+    if (dx * dx + dz * dz < (HOME_R * 2 - 1) * (HOME_R * 2 - 1)) return false;
+  }
+  return true;
+}
+
+function showHomeGhost(on) {
+  if (on && !homeGhost) {
+    homeGhost = new THREE.Group();
+    const ring = new THREE.Mesh(
+      new THREE.CylinderGeometry(HOME_R, HOME_R, 0.06, 24),
+      new THREE.MeshStandardMaterial({ color: '#ffd07a', emissive: '#ffb347',
+        emissiveIntensity: 0.5, transparent: true, opacity: 0.42 }));
+    ring.position.y = 0.05;
+    homeGhost.add(ring);
+    homeGhost.add(makeHomeMesh(1, houseColor));
+    homeGhost.children.forEach(c => { c.traverse ? c.traverse(o => { o.castShadow = false; }) : null; });
+    scene.add(homeGhost);
+  }
+  if (homeGhost) homeGhost.visible = !!on;
+}
+
+function placeHome() {
+  const x = ghostPos.x, z = ghostPos.z;
+  if (!canPlaceHome(x, z)) { toast('Здесь не поместится дом'); return; }
+  S.world.home = { x, z, r: +ghostRot.toFixed(2), stage: 0, color: houseColor };
+  state.homePlacing = false;
+  showHomeGhost(false);
+  renderHome();
+  save();
+  shareHome();
+  openHomeSheet();
+  toast('Место выбрано. Теперь собери дерево и поставь шалаш');
+  log('home_place', { x: Math.round(x), z: Math.round(z) });
+}
+
+function homeKey(h) {
+  return h ? h.x + ':' + h.z + ':' + h.stage + ':' + (h.color || '') : '';
+}
+
+function shareHome() {
+  if (hub) hub.say({ home: S.world.home, kind: 'home' });
+}
+
+/* ---------- лист «Мой дом» ---------- */
+function renderHomeSheet() {
+  const home = S.world.home;
+  const box = $('#home-stages');
+  box.textContent = '';
+  const info = BLD.stageInfo(home || BLD.newHome());
+
+  if (!home) {
+    $('#home-title').textContent = 'Мой дом';
+    $('#home-sub').textContent = 'Дома пока нет. Выбери место на площади — и начинай с шалаша.';
+    const btn = $('#home-build');
+    btn.textContent = 'Выбрать место';
+    btn.disabled = false;
+    btn.dataset.mode = 'place';
+    return;
+  }
+
+  $('#home-title').textContent = info.done ? 'Мой дом готов' : 'Мой дом: ' + info.name;
+  $('#home-sub').textContent = info.done
+    ? 'Всё построено. Приходи сюда вечером — фонарь горит.'
+    : (info.next ? info.next.hint : '');
+
+  BLD.STAGES.forEach((st, i) => {
+    const row = document.createElement('div');
+    const done = i < home.stage;
+    row.className = 'hstage' + (done ? ' done' : '') + (i === home.stage ? ' next' : '');
+    const left = document.createElement('span');
+    left.className = 'hstage-name';
+    left.textContent = (done ? '✓ ' : (i === home.stage ? '→ ' : '· ')) + st.name;
+    const right = document.createElement('span');
+    right.className = 'hstage-cost';
+    right.textContent = done ? 'готово' : BLD.costText(st.cost);
+    row.append(left, right);
+    box.appendChild(row);
+  });
+
+  const btn = $('#home-build');
+  btn.dataset.mode = 'build';
+  if (info.done) {
+    btn.textContent = 'Дом построен';
+    btn.disabled = true;
+    return;
+  }
+  const lack = BLD.missing(S.world.res, info.next.cost);
+  const lackKeys = Object.keys(lack);
+  btn.disabled = lackKeys.length > 0;
+  btn.textContent = lackKeys.length
+    ? 'Не хватает: ' + lackKeys.map(k => lack[k] + ' ' + BLD.RESOURCES[k].short).join(', ')
+    : 'Построить: ' + info.next.name;
+}
+
+function openHomeSheet() {
+  renderHomeSheet();
+  $('#home-sheet').classList.add('on');
+}
+
+$('#home-close').addEventListener('click', () => $('#home-sheet').classList.remove('on'));
+$('#btn-home').addEventListener('click', openHomeSheet);
+
+$('#home-build').addEventListener('click', () => {
+  const btn = $('#home-build');
+  if (btn.dataset.mode === 'place') {
+    $('#home-sheet').classList.remove('on');
+    state.homePlacing = true;
+    pointerMoved = false;
+    showHomeGhost(true);
+    toast('Тапни по земле — тут будет твой дом');
+    return;
+  }
+  const res = BLD.build(S.world.home, S.world.res);
+  if (!res) { toast('Не хватает материалов'); return; }
+  S.world.home = res.home;
+  S.world.res = res.inv;
+  save();
+  renderRes();
+  renderHome();
+  renderHomeSheet();
+  shareHome();
+  toast('Готово: ' + res.built.name);
+  log('home_build', { stage: res.home.stage, stage_id: res.built.id });
+});
+
+renderRes();
+renderHome();
+
 
 const EXCLUDE = [
   { x: MY_HOUSE.x, z: MY_HOUSE.z, r: 6.0 },
@@ -1468,6 +1827,8 @@ const SOCIAL = window.LanternSocial;
 const CAPS = SOCIAL.capabilities();
 let hub = null;
 let transport = null;
+let transports = [];
+let netState = 'off';
 const peerViews = new Map();
 
 /* id на каждую загрузку страницы: две вкладки — два разных игрока,
@@ -1478,30 +1839,72 @@ function joinRoom(code) {
   const room = SOCIAL.normalizeRoom(code);
   if (!room) { toast('Код — 4 символа, например A3KM'); return false; }
   if (hub) hub.bye();
-  if (transport) transport.close();
-  transport = SOCIAL.broadcastTransport(room, m => { if (hub) hub.receive(m, false); });
-  if (!transport) { toast('Этот браузер не умеет комнаты'); return false; }
+  transports.forEach(t => t.close());
+  transports = [];
+
+  const onMsg = m => { if (hub) hub.receive(m, false); };
+
+  /* вкладки этого браузера — работают всегда, без сети */
+  const tabT = SOCIAL.broadcastTransport(room, onMsg);
+  if (tabT) transports.push(tabT);
+
+  /* другие устройства: сигналинг через брокер PeerJS, данные напрямую P2P */
+  const netT = SOCIAL.peerjsTransport(room, { id: MY_ID, name: S.child.nick || 'Я' }, onMsg,
+    (st, info) => {
+      netState = st;
+      renderNetState();
+      if (st === 'peer') {
+        if (hub) { hub.hello(); hub.home(S.world.home); }
+        renderFriends();
+      }
+    });
+  if (netT) transports.push(netT);
+  netState = netT ? 'connecting' : 'off';
+
+  if (!transports.length) { toast('Этот браузер не умеет комнаты'); return false; }
+
   hub = SOCIAL.createHub({
     room,
     me: { id: MY_ID, name: S.child.nick || 'Я', avatar: S.world.avatar || 'fox' },
   });
-  hub.setTransport(m => transport.send(m));
+  hub.setTransport(m => { for (const t of transports) t.send(m); });
   hub.hello();
+  hub.home(S.world.home);
   /* сердцебиение: фоновая вкладка не рисует кадры, но должна оставаться на связи */
   clearInterval(joinRoom._hb);
-  joinRoom._hb = setInterval(() => { if (hub) hub.hello(); }, 2500);
+  joinRoom._hb = setInterval(() => {
+    if (!hub) return;
+    hub.hello();
+    hub.home(S.world.home);
+  }, 2500);
   S.world.room = room;
   save();
   $('#room-code').textContent = room;
-  log('room_join', { room, kind: transport.kind });
+  renderNetState();
+  log('room_join', { room, kind: transports.map(t => t.kind).join('+') });
   toast('Городок ' + room + ': зови друзей');
   return true;
+}
+
+function renderNetState() {
+  const el = $('#net-state');
+  if (!el) return;
+  const text = {
+    connecting: 'Ищу друзей…',
+    host: 'Ты хозяин городка — друзья подключатся сами',
+    guest: 'Ты в городке друга',
+    peer: 'Друзья на связи',
+    error: 'Сеть недоступна — остались вкладки',
+    off: 'Только этот браузер',
+  }[netState] || '';
+  el.textContent = text;
+  el.dataset.state = netState || '';
 }
 
 function renderCaps() {
   const rows = [
     ['Вкладки этого браузера', CAPS.tabs, 'работает всегда'],
-    ['Между устройствами (WebRTC)', CAPS.rtc, 'нужен обмен кодом'],
+    ['Другие устройства по коду', CAPS.net && CAPS.rtc, CAPS.net ? 'через интернет' : 'нет в этом браузере'],
     ['Bluetooth', CAPS.bluetooth, CAPS.bluetooth ? 'только Chrome/Android' : 'нет в этом браузере'],
     ['По номеру телефона', false, 'нужен сервер и SMS'],
   ];
@@ -1559,10 +1962,26 @@ function updatePeers(dt) {
       built.group.position.set(p.x, 0, p.z);
       built.group.add(nameLabel(p.name));
       scene.add(built.group);
-      v = { built, phase: 0 };
+      v = { built, phase: 0, homeKey: '' };
       peerViews.set(id, v);
       toast(p.name + ' зашёл в городок');
     }
+    /* дом друга: пересобираем только когда он реально изменился */
+    const hk = homeKey(p.home);
+    if (hk !== v.homeKey) {
+      v.homeKey = hk;
+      if (v.homeGroup) { scene.remove(v.homeGroup); v.homeGroup = null; }
+      if (p.home && p.home.stage > 0) {
+        v.homeGroup = makeHomeMesh(p.home.stage, p.home.color);
+        v.homeGroup.position.set(p.home.x, 0, p.home.z);
+        v.homeGroup.rotation.y = p.home.r || 0;
+        const label = nameLabel(p.name + ' · дом');
+        label.position.y = 5.4;
+        v.homeGroup.add(label);
+        scene.add(v.homeGroup);
+      }
+    }
+
     const g = v.built.group;
     const dx = p.x - g.position.x, dz = p.z - g.position.z;
     const dist = Math.hypot(dx, dz);
@@ -1585,6 +2004,7 @@ function updatePeers(dt) {
   for (const [id, v] of peerViews) {
     if (alive.has(id)) continue;
     scene.remove(v.built.group);
+    if (v.homeGroup) scene.remove(v.homeGroup);
     peerViews.delete(id);
   }
 }
@@ -1622,14 +2042,24 @@ window.addEventListener('pointerup', e => {
   if (!press) return;
   const tap = press.moved < (e.pointerType === 'touch' ? 14 : 9);
   press = null;
-  if (!tap || !state.buildMode) return;
+  if (!tap) return;
+  if (state.homePlacing) {
+    ghostFromPointer(e.clientX, e.clientY);
+    homeGhost.position.copy(ghostPos);
+    placeHome();
+    return;
+  }
+  if (!state.buildMode) return;
   if (eraseMode) { eraseAt(e.clientX, e.clientY); return; }
   ghostFromPointer(e.clientX, e.clientY);
   placeGhost();
 });
 window.addEventListener('pointermove', e => {
   if (press) press.moved = Math.max(press.moved, Math.hypot(e.clientX - press.x, e.clientY - press.y));
-  if (state.buildMode && !dragging && e.pointerType !== 'touch') ghostFromPointer(e.clientX, e.clientY);
+  if ((state.buildMode || state.homePlacing) && !dragging && e.pointerType !== 'touch') {
+    ghostFromPointer(e.clientX, e.clientY);
+    if (state.homePlacing && homeGhost) homeGhost.position.copy(ghostPos);
+  }
   if (!dragging) return;
   cam.yaw -= (e.clientX - lastX) * 0.005;
   cam.pitch = Math.min(1.15, Math.max(0.12, cam.pitch + (e.clientY - lastY) * 0.004));
@@ -1690,6 +2120,7 @@ const state = {
   statsAt: Date.now(),
   idleMs: 0,
   hour: S.world.hour == null ? 18 : S.world.hour,
+  homePlacing: false,
 };
 
 function toast(msg) {
@@ -1813,6 +2244,7 @@ function tryInteract() {
     return;
   }
   if (state.near && state.nearType === 'lantern') return collect(state.near);
+  if (state.nearType === 'res') return gatherRes(state.near);
   if (state.nearType === 'kid') return talkTo(state.near);
   if (state.nearType === 'door') return openDoor();
 }
@@ -1970,6 +2402,25 @@ function tick() {
     state.idleMs += dt * 1000;
   }
 
+  /* ресурсы: респаун и вращение кристаллов */
+  for (let i = 0; i < resNodes.length; i++) {
+    const n = resNodes[i];
+    if (!n.ready) {
+      n.t -= dt;
+      if (n.t <= 0) { n.ready = true; n.mesh.visible = true; }
+    } else if (n.kind === 'crystal') {
+      n.mesh.rotation.y += dt * 0.7;
+    }
+  }
+  if (state.homePlacing && homeGhost && !pointerMoved) {
+    const ax = player.position.x - camera.position.x, az = player.position.z - camera.position.z;
+    const len = Math.hypot(ax, az) || 1;
+    homeGhost.position.set(
+      snap(player.position.x + (ax / len) * 6), 0,
+      snap(player.position.z + (az / len) * 6)
+    );
+  }
+
   /* зоны */
   const p = player.position;
   const zone = ZONES.find(z => Math.hypot(p.x - z.x, p.z - z.z) < z.r);
@@ -1982,21 +2433,25 @@ function tick() {
 
   /* ближайший объект */
   let near = null, nearType = null, best = 1e9;
-  if (!state.buildMode) {
+  if (!state.buildMode && !state.homePlacing) {
     for (const l of lanterns) {
       if (l.lit) continue;
       const d = Math.hypot(p.x - l.x, p.z - l.z);
       if (d < 2.6 && d < best) { best = d; near = l; nearType = 'lantern'; }
     }
-    if (!near && nearDoor()) { nearType = 'door'; }
-    if (!near && !nearType) {
-      for (const v of kidViews) {
-        if (!v.built.group.visible) continue;
-        const k = v.kid;
-        const d = Math.hypot(p.x - k.x, p.z - k.z);
-        if (d < 2.4 && d < best) { best = d; near = k; nearType = 'kid'; }
-      }
+    for (const n of resNodes) {
+      if (!n.ready) continue;
+      const d = Math.hypot(p.x - n.x, p.z - n.z);
+      if (d < 2.8 && d < best) { best = d; near = n; nearType = 'res'; }
     }
+    for (const v of kidViews) {
+      if (!v.built.group.visible) continue;
+      const k = v.kid;
+      const d = Math.hypot(p.x - k.x, p.z - k.z);
+      if (d < 2.4 && d < best) { best = d; near = k; nearType = 'kid'; }
+    }
+    /* дверь — только если рядом нет ничего более близкого */
+    if (!nearType && best > 2 && nearDoor()) nearType = 'door';
   }
 
   state.near = near;
@@ -2010,6 +2465,10 @@ function tick() {
     prompt.classList.add('on');
     $('#prompt-text').textContent = 'Поговорить: ' + near.name;
     $('#act').textContent = 'Поговорить';
+  } else if (nearType === 'res') {
+    prompt.classList.add('on');
+    $('#prompt-text').textContent = 'Собрать: ' + BLD.RESOURCES[near.kind].name.toLowerCase();
+    $('#act').textContent = 'Собрать';
   } else if (nearType === 'door') {
     prompt.classList.add('on');
     $('#prompt-text').textContent = 'Войти в домик';
@@ -2197,6 +2656,16 @@ if (qs.has('room')) {
   setTimeout(() => joinRoom(qs.get('room')), 500);
 } else if (S.world.room) {
   setTimeout(() => joinRoom(S.world.room), 500);
+}
+if (qs.has('act')) {
+  /* QA: нажать «действие» рядом с тем, что окажется ближе всего */
+  setTimeout(() => tryInteract(), 1400);
+}
+if (qs.has('res')) {
+  /* QA: выдать материалы, чтобы проверить стройку без долгой добычи */
+  const n = Math.max(0, Math.min(99, Number(qs.get('res')) || 0));
+  BLD.RES_KEYS.forEach(k => { S.world.res[k] = n; });
+  renderRes();
 }
 if (qs.has('talk')) {
   /* QA: подойти к ближайшему ребёнку и открыть разговор */

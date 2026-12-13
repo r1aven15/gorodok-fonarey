@@ -162,6 +162,50 @@
       ok('bluetooth' in c, 'статус блютуза должен быть виден честно');
     });
 
+
+    t('дом: сосед видит этап, координаты и цвет', () => {
+      const a = hub('a'), b = hub('b');
+      wire(a, b);
+      a.home({ x: 3.21, z: -4.5, r: 1.234, stage: 4, color: '#8a6642' });
+      const peer = b.peers.get('a');
+      ok(peer && peer.home, 'дом должен доехать до соседа');
+      eq(peer.home.stage, 4);
+      eq(peer.home.x, 3.2);
+      eq(peer.home.r, 1.23);
+      eq(peer.home.color, '#8a6642');
+    });
+
+    t('дом: мусор в поле home не ломает соседа', () => {
+      const b = hub('b');
+      b.receive(S.encode({ t: 'home', id: 'a', home: { x: 'нет', z: null } }), false);
+      eq(b.peers.get('a').home, null);
+      b.receive(S.encode({ t: 'home', id: 'a', home: { x: 1, z: 2, stage: 99 } }), false);
+      eq(b.peers.get('a').home.stage, 9);
+    });
+
+    t('дом: уход из комнаты снимает дом вместе с игроком', () => {
+      const a = hub('a'), b = hub('b');
+      wire(a, b);
+      a.home({ x: 1, z: 1, stage: 2 });
+      eq(b.peers.size, 1);
+      a.bye();
+      eq(b.peers.size, 0);
+    });
+
+    t('peerjsTransport: без библиотеки Peer честно отдаёт null', () => {
+      const saved = globalThis.Peer;
+      globalThis.Peer = undefined;
+      try {
+        eq(S.peerjsTransport('ABCD', { id: 'x' }, () => {}, () => {}), null);
+      } finally {
+        globalThis.Peer = saved;
+      }
+    });
+
+    t('capabilities: статус сети — булев', () => {
+      eq(typeof S.capabilities().net, 'boolean');
+    });
+
     t('rtcTransport: в среде без WebRTC возвращает null, а не падает', () => {
       const saved = globalThis.RTCPeerConnection;
       globalThis.RTCPeerConnection = undefined;

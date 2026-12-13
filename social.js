@@ -82,6 +82,18 @@
         if (typeof m.avatar === 'string' && m.avatar) peer.avatar = m.avatar;
         if (typeof m.x === 'number' && typeof m.z === 'number') { peer.x = m.x; peer.z = m.z; }
         if (typeof m.ry === 'number') peer.ry = m.ry;
+        if (m.t === 'home') {
+          const h = m.home;
+          peer.home = (h && typeof h.x === 'number' && typeof h.z === 'number')
+            ? {
+                x: Math.round(h.x * 10) / 10,
+                z: Math.round(h.z * 10) / 10,
+                r: +h.r || 0,
+                stage: Math.max(0, Math.min(9, h.stage | 0)),
+                color: String(h.color || ''),
+              }
+            : null;
+        }
         if (typeof m.text === 'string' && m.text) {
           peer.say = { text: m.text.slice(0, 80), until: now() + 4000 };
         }
@@ -120,6 +132,15 @@
       say(text) {
         if (!text) return;
         send(encode({ t: 'say', id: me.id, name: me.name, avatar: me.avatar, text: String(text).slice(0, 80) }));
+      },
+
+      /* свой дом: друзья видят его во дворе */
+      home(h) {
+        send(encode({
+          t: 'home', id: me.id, name: me.name, avatar: me.avatar,
+          home: h ? { x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +(h.r || 0).toFixed(2),
+            stage: h.stage | 0, color: String(h.color || '') } : null,
+        }));
       },
     };
 
@@ -185,12 +206,96 @@
   }
 
   /* Что браузер умеет — честно, без обещаний */
+  /* Сеть между устройствами. Сигналинг — публичный брокер PeerJS (только
+     обмен описаниями соединения), сами сообщения идут напрямую P2P по WebRTC.
+     Топология «звезда»: первый в комнате — хост, он пересылает чужие сообщения. */
+  function peerjsTransport(room, me, onMessage, onState) {
+    if (typeof Peer !== 'function') return null;
+    const HOST_ID = 'lantern-town-' + room;
+    const conns = new Set();
+    let peer = null, isHost = false, closed = false, tries = 0;
+
+    const emit = (s, extra) => { if (!closed && onState) onState(s, extra); };
+
+    function relay(raw, except) {
+      for (const c of conns) {
+        if (c === except || !c.open) continue;
+        try { c.send(raw); } catch (e) {}
+      }
+    }
+
+    function bind(conn) {
+      conn.on('open', () => { conns.add(conn); emit('peer', conns.size); });
+      conn.on('data', d => {
+        const raw = typeof d === 'string' ? d : '';
+        if (!raw) return;
+        if (isHost) relay(raw, conn);
+        onMessage(raw);
+      });
+      const drop = () => { conns.delete(conn); emit('peer', conns.size); };
+      conn.on('close', drop);
+      conn.on('error', drop);
+    }
+
+    function start(asHost) {
+      isHost = asHost;
+      peer = new Peer(asHost ? HOST_ID : undefined, { debug: 0 });
+      peer.on('open', id => {
+        /* соединение могло открыться раньше регистрации — не перетираем «в сети» */
+        emit(conns.size ? 'peer' : (asHost ? 'host' : 'guest'), id);
+      });
+      peer.on('connection', c => bind(c));
+      peer.on('error', err => {
+        const type = err && err.type;
+        if (asHost && type === 'unavailable-id') {
+          /* имя хоста занято — значит, кто-то уже в комнате: идём гостем */
+          try { peer.destroy(); } catch (e) {}
+          conns.clear();
+          start(false);
+          return;
+        }
+        if (!asHost && type === 'peer-unavailable' && tries < 8) {
+          /* хост ещё не поднялся — пробуем ещё раз */
+          tries++;
+          setTimeout(() => { if (!closed) { try { peer.destroy(); } catch (e) {} conns.clear(); start(false); } },
+            700 + tries * 400);
+          return;
+        }
+        emit('error', type);
+      });
+      if (!asHost) {
+        const c = peer.connect(HOST_ID, { reliable: false });
+        bind(c);
+      }
+    }
+
+    start(true);
+
+    return {
+      kind: 'net',
+      send(msg) {
+        if (closed) return;
+        if (isHost) { relay(msg, null); }
+        else for (const c of conns) { if (c.open) { try { c.send(msg); } catch (e) {} } }
+      },
+      get host() { return isHost; },
+      get size() { return conns.size; },
+      close() {
+        closed = true;
+        for (const c of conns) { try { c.close(); } catch (e) {} }
+        conns.clear();
+        try { peer.destroy(); } catch (e) {}
+      },
+    };
+  }
+
   function capabilities() {
     return {
       tabs: typeof BroadcastChannel === 'function',
       rtc: typeof RTCPeerConnection === 'function',
       bluetooth: typeof navigator !== 'undefined' && !!navigator.bluetooth,
       share: typeof navigator !== 'undefined' && !!navigator.share,
+      net: typeof Peer === 'function',
     };
   }
 
@@ -202,6 +307,7 @@
     createHub,
     broadcastTransport,
     rtcTransport,
+    peerjsTransport,
     capabilities,
     ALPHABET,
     ROOM_LEN,
