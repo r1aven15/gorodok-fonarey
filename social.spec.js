@@ -175,12 +175,25 @@
       eq(peer.home.color, '#8a6642');
     });
 
+    t('дом: сосед видит число поставленных блоков', () => {
+      const a = hub('a'), b = hub('b');
+      wire(a, b);
+      a.home({ x: 1, z: 1, parts: [0, 1, 2, 3, 4, 5, 6, 7], stage: 2, color: '#8a6642' });
+      eq(b.peers.get('a').home.parts, 8, 'восемь блоков доехали');
+      a.home({ x: 1, z: 1, parts: [], stage: 0 });
+      eq(b.peers.get('a').home.parts, 0, 'дом без блоков — ноль');
+    });
+
     t('дом: мусор в поле home не ломает соседа', () => {
       const b = hub('b');
       b.receive(S.encode({ t: 'home', id: 'a', home: { x: 'нет', z: null } }), false);
       eq(b.peers.get('a').home, null);
       b.receive(S.encode({ t: 'home', id: 'a', home: { x: 1, z: 2, stage: 99 } }), false);
       eq(b.peers.get('a').home.stage, 9);
+      b.receive(S.encode({ t: 'home', id: 'a', home: { x: 1, z: 2, parts: 999 } }), false);
+      eq(b.peers.get('a').home.parts, 99);
+      b.receive(S.encode({ t: 'home', id: 'a', home: { x: 1, z: 2, parts: 'junk' } }), false);
+      eq(b.peers.get('a').home.parts, 0);
     });
 
     t('дом: уход из комнаты снимает дом вместе с игроком', () => {

@@ -105,8 +105,12 @@
 
 ## 3D-городок (`world3d.html` + `life.js` + `build.js`)
 - `build.js` — чистые правила: сырьё (`wood`/`stone`/`crystal`) → материалы на верстаке
-  (`RECIPES`: `plank`/`block`/`glass`) → этапы дома (`STAGES` стоят только материалы).
-  `craft`, `craftable`, `planFor` — без three.js и DOM, покрыты `build.spec.js`.
+  (`RECIPES`: `plank`/`block`/`glass`) → дом из блоков (`PARTS`, 31 штука, `GROUPS` — этапы).
+  Блок ставится по одному: `placePart(home, inv)` берёт ровно один материал вида блока,
+  `nextPart(home)` — что встанет следующим. `craft`, `craftable`, `planFor` — без three.js
+  и DOM, покрыты `build.spec.js`.
+- Дом в сохранении — это `{x,z,r,color,parts:[индексы блоков],stage}`; `stage` считается
+  из `parts` (`homeStage`). Старые сохранения с одним `stage` конвертирует `normalizeHome`.
 - В мире верстак стоит в мастерской: `BENCH = {x:34, z:-13.5}`; подойти → «Мастерить».
   Тот же лист открывается кнопкой в листе «Мой дом».
 - Мир: `WORLD_R = 62` (и в `world3d.html`, и в `life.js`), `BUILD_R = 58`.
@@ -115,4 +119,4 @@
   всё попадает в `rebuildObstacles()`. Новый объект в мире = строка в этом списке и в `EXCLUDE`.
 - Свой фонарь из стройки: в `spawnBuild` поле `build` — это **объект** постройки
   (`{t,x,z,r,lit}`), а не `true`. `collect()` пишет `l.build.lit = true`, это сохраняется.
-- QA-параметры: `?res=N`, `?mat=N`, `?home=x,z`, `?lantern=x,z`, `?at=x,z`, `?act=1`, `?talk=1`.
+- QA-параметры: `?res=N`, `?mat=N`, `?home=x,z`, `?parts=N`, `?lantern=x,z`, `?at=x,z`, `?act=1`, `?talk=1`.

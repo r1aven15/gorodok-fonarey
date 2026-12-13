@@ -89,6 +89,7 @@
                 x: Math.round(h.x * 10) / 10,
                 z: Math.round(h.z * 10) / 10,
                 r: +h.r || 0,
+                parts: Math.max(0, Math.min(99, h.parts | 0)),
                 stage: Math.max(0, Math.min(9, h.stage | 0)),
                 color: String(h.color || ''),
               }
@@ -139,7 +140,8 @@
         send(encode({
           t: 'home', id: me.id, name: me.name, avatar: me.avatar,
           home: h ? { x: +h.x.toFixed(2), z: +h.z.toFixed(2), r: +(h.r || 0).toFixed(2),
-            stage: h.stage | 0, color: String(h.color || '') } : null,
+            parts: (h.parts || []).length, stage: h.stage | 0,
+            color: String(h.color || '') } : null,
         }));
       },
     };

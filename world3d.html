@@ -224,7 +224,7 @@
     <p id="home-sub">Дом не выдают готовым: сначала собери дерево, камень и кристаллы.</p>
     <div id="home-stages"></div>
     <button class="btn" id="home-build">Построить</button>
-    <button class="btn ghost" id="home-craft">🔨 Мастерить на верстаке</button>
+    <button class="btn ghost" id="home-craft">Мастерить на верстаке</button>
     <button class="btn ghost" id="home-close">Закрыть</button>
   </div>
 </div>
@@ -1210,7 +1210,7 @@ function rebuildObstacles() {
   for (const t of treeSpots) list.push(t);
   list.push({ x: BENCH.x, z: BENCH.z, r: BENCH.r });
   list.push({ x: -46, z: -14, r: 3.1 }, { x: 36, z: 40, r: 1.8 });
-  if (S.world.home && S.world.home.stage >= 2) {
+  if (S.world.home && (S.world.home.parts || []).length >= 8) {
     list.push({ x: S.world.home.x, z: S.world.home.z, r: 3.0 });
   }
   for (const m of builtMeshes) {
@@ -1246,7 +1246,8 @@ S.world.build.forEach(spawnBuild);
 const BLD = window.LanternBuild;
 
 S.world.res = BLD.normalizeInventory(S.world.res);
-if (S.world.home === undefined) S.world.home = null;
+/* старое сохранение дома: был номер этапа — превращаем его в поставленные блоки */
+S.world.home = S.world.home ? BLD.normalizeHome(S.world.home) : null;
 
 const RES_GAIN = { wood: 2, stone: 2, crystal: 1 };
 const RES_WAIT = { wood: 20, stone: 26, crystal: 42 };
@@ -1353,7 +1354,7 @@ const resNodes = RES_SPOTS.map(([kind, x, z]) => {
 function renderRes() {
   const r = S.world.res;
   const parts = [r.wood + ' дер', r.stone + ' кам', r.crystal + ' кр'];
-  BLD.MAT_KEYS.forEach(k => { if (r[k]) parts.push(r[k] + ' ' + BLD.MATERIALS[k].short); });
+  BLD.MAT_KEYS.forEach(k => { if (r[k]) parts.push(r[k] + ' ' + BLD.MAT_NAMES[k].short); });
   $('#h-res').textContent = parts.join(' · ');
 }
 
@@ -1365,7 +1366,7 @@ function gatherRes(node) {
   node.mesh.visible = false;
   save();
   renderRes();
-  toast('+' + got + ' ' + BLD.RESOURCES[node.kind].name.toLowerCase());
+  toast('+' + got + ' ' + BLD.RES_NAMES[node.kind].one);
   log('res_gather', { res: node.kind, got, total: S.world.res[node.kind] });
 }
 
@@ -1374,77 +1375,36 @@ const HOME_R = 3.4;
 let homeGroup = null;
 let homeGhost = null;
 
-function makeHomeMesh(stage, color) {
+function partMaterial(kind, color) {
+  if (kind === 'block') return stdMat('#8d94a3', 0.95);
+  if (kind === 'glass') {
+    return new THREE.MeshStandardMaterial({
+      color: '#ffd489', emissive: '#ffae3d', emissiveIntensity: 1.1, roughness: 0.4 });
+  }
+  return stdMat(WALL_COLORS[color] || '#8a6642', 0.9);
+}
+
+/* Дом — это блоки из плана: рисуем ровно те, что уже поставлены. */
+function makeHomeFromParts(parts, color) {
   const g = new THREE.Group();
-  const wall = stdMat(WALL_COLORS[color] || '#8a6642');
-  const wood = stdMat('#7a5230', 0.95);
-
-  if (stage >= 1) {
-    /* шалаш: наклонные жерди и «крыша» из веток */
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.4, 5), wood);
-      stick.position.set(Math.cos(a) * 0.85, 1.0, Math.sin(a) * 0.85);
-      stick.rotation.set(Math.sin(a) * 0.42, 0, -Math.cos(a) * 0.42);
-      stick.castShadow = true;
-      g.add(stick);
-    }
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.7, 7), stdMat('#3f6b3a', 0.95));
-    cap.position.y = 2.15; cap.castShadow = true; g.add(cap);
+  const list = Array.isArray(parts) ? parts : [];
+  let hasLamp = false;
+  for (const i of list) {
+    const p = BLD.PARTS[i];
+    if (!p) continue;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), partMaterial(p.kind, color));
+    mesh.position.set(p.x, p.y, p.z);
+    if (p.rx) mesh.rotation.x = p.rx;
+    mesh.castShadow = p.kind !== 'glass';
+    mesh.receiveShadow = true;
+    g.add(mesh);
+    if (p.group === 'lantern' && p.kind === 'glass') hasLamp = true;
   }
-
-  if (stage >= 2) {
-    const w = 4.6, h = 2.9, d = 4.2;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wall);
-    body.position.y = h / 2; body.castShadow = body.receiveShadow = true; g.add(body);
-    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, h + 0.3, 0.26), wood);
-      post.position.set(sx * (w / 2 - 0.13), (h + 0.3) / 2, sz * (d / 2 - 0.13));
-      post.castShadow = true; g.add(post);
-    });
-  }
-
-  if (stage >= 3) {
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.0, 2.0, 4), stdMat('#5f3a26', 0.9));
-    roof.rotation.y = Math.PI / 4;
-    roof.position.y = 3.9; roof.castShadow = true; g.add(roof);
-  }
-
-  if (stage >= 4) {
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.1, 0.16), stdMat('#3b2416', 0.8));
-    door.position.set(0, 1.05, 2.12); g.add(door);
-    const winMat = new THREE.MeshStandardMaterial({
-      color: '#ffd489', emissive: '#ffae3d', emissiveIntensity: 1.3, roughness: 0.5 });
-    [[-1.3, 1.9], [1.3, 1.9]].forEach(([x, y]) => {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.1), winMat);
-      win.position.set(x, y, 2.14); g.add(win);
-    });
-  }
-
-  if (stage >= 5) {
-    const lamp = bLantern();
-    lamp.position.set(2.9, 0, 1.9);
-    lamp.scale.setScalar(0.9);
-    g.add(lamp);
-    const light = new THREE.PointLight('#ffb347', 2.6, 12, 2);
-    light.position.set(2.9, 2.6, 1.9);
+  if (hasLamp) {
+    const light = new THREE.PointLight('#ffb347', 2.8, 13, 2);
+    light.position.set(2.45, 2.6, 1.9);
     g.add(light);
   }
-
-  if (stage >= 6) {
-    const petal = [stdMat('#ff8fb1'), stdMat('#ffd479'), stdMat('#b48cff')];
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + 0.3;
-      const r = 3.3 + (i % 3) * 0.35;
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 4), stdMat('#4e7a3f'));
-      stem.position.set(Math.cos(a) * r, 0.25, Math.sin(a) * r);
-      g.add(stem);
-      const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), petal[i % 3]);
-      head.position.set(Math.cos(a) * r, 0.55, Math.sin(a) * r);
-      g.add(head);
-    }
-  }
-
   return g;
 }
 
@@ -1452,7 +1412,16 @@ function renderHome() {
   if (homeGroup) { scene.remove(homeGroup); homeGroup = null; }
   const home = S.world.home;
   if (!home) return;
-  homeGroup = makeHomeMesh(home.stage, home.color);
+  homeGroup = makeHomeFromParts(home.parts, home.color);
+  const next = BLD.nextPart(home);
+  if (next) {
+    const ghost = new THREE.Mesh(new THREE.BoxGeometry(next.w, next.h, next.d),
+      new THREE.MeshStandardMaterial({ color: '#ffd07a', transparent: true, opacity: 0.28,
+        emissive: '#ffb347', emissiveIntensity: 0.6, depthWrite: false }));
+    ghost.position.set(next.x, next.y, next.z);
+    if (next.rx) ghost.rotation.x = next.rx;
+    homeGroup.add(ghost);
+  }
   homeGroup.position.set(home.x, 0, home.z);
   homeGroup.rotation.y = home.r || 0;
   scene.add(homeGroup);
@@ -1487,7 +1456,7 @@ function showHomeGhost(on) {
         emissiveIntensity: 0.5, transparent: true, opacity: 0.42 }));
     ring.position.y = 0.05;
     homeGhost.add(ring);
-    homeGhost.add(makeHomeMesh(1, houseColor));
+    homeGhost.add(makeHomeFromParts([0, 1, 2, 3], houseColor));
     homeGhost.children.forEach(c => { c.traverse ? c.traverse(o => { o.castShadow = false; }) : null; });
     scene.add(homeGhost);
   }
@@ -1497,19 +1466,19 @@ function showHomeGhost(on) {
 function placeHome() {
   const x = ghostPos.x, z = ghostPos.z;
   if (!canPlaceHome(x, z)) { toast('Здесь не поместится дом'); return; }
-  S.world.home = { x, z, r: +ghostRot.toFixed(2), stage: 0, color: houseColor };
+  S.world.home = { x, z, r: +ghostRot.toFixed(2), parts: [], stage: 0, color: houseColor };
   state.homePlacing = false;
   showHomeGhost(false);
   renderHome();
   save();
   shareHome();
   openHomeSheet();
-  toast('Место выбрано. Собери сырьё и натеши досок на верстаке');
+  toast('Место выбрано. Поставь первый блок — на верстаке сделай материалы');
   log('home_place', { x: Math.round(x), z: Math.round(z) });
 }
 
 function homeKey(h) {
-  return h ? h.x + ':' + h.z + ':' + h.stage + ':' + (h.color || '') : '';
+  return h ? h.x + ':' + h.z + ':' + (h.parts || 0) + ':' + (h.color || '') : '';
 }
 
 function shareHome() {
@@ -1517,16 +1486,20 @@ function shareHome() {
 }
 
 /* ---------- лист «Мой дом» ---------- */
+function partLabel(kind) {
+  return BLD.kindName(kind).acc;
+}
+
 function renderHomeSheet() {
   const home = S.world.home;
   const box = $('#home-stages');
   box.textContent = '';
   const info = BLD.stageInfo(home || BLD.newHome());
+  const btn = $('#home-build');
 
   if (!home) {
     $('#home-title').textContent = 'Мой дом';
-    $('#home-sub').textContent = 'Дома пока нет. Выбери место на площади — и начинай с шалаша.';
-    const btn = $('#home-build');
+    $('#home-sub').textContent = 'Дома пока нет. Выбери место на площади — и ставь первый блок.';
     btn.textContent = 'Выбрать место';
     btn.disabled = false;
     btn.dataset.mode = 'place';
@@ -1535,41 +1508,40 @@ function renderHomeSheet() {
 
   $('#home-title').textContent = info.done ? 'Мой дом готов' : 'Мой дом: ' + info.name;
   $('#home-sub').textContent = info.done
-    ? 'Всё построено. Приходи сюда вечером — фонарь горит.'
-    : (info.next ? info.next.hint + ' Материалы делают на верстаке.' : '');
+    ? 'Все ' + info.parts + ' блоков на месте. Приходи вечером — фонарь горит.'
+    : 'Стоит ' + info.placed + ' из ' + info.parts + ' блоков. ' + (info.next ? info.next.hint : '');
 
-  BLD.STAGES.forEach((st, i) => {
+  info.groupProgress.forEach(g => {
     const row = document.createElement('div');
-    const done = i < home.stage;
-    row.className = 'hstage' + (done ? ' done' : '') + (i === home.stage ? ' next' : '');
+    const isNext = info.next && g.id === info.next.id;
+    row.className = 'hstage' + (g.done ? ' done' : '') + (isNext ? ' next' : '');
     const left = document.createElement('span');
     left.className = 'hstage-name';
-    left.textContent = (done ? '✓ ' : (i === home.stage ? '→ ' : '· ')) + st.name;
+    left.textContent = (g.done ? '✓ ' : (isNext ? '→ ' : '· ')) + g.name;
     const right = document.createElement('span');
     right.className = 'hstage-cost';
-    right.textContent = done ? 'готово' : BLD.costText(st.cost);
+    right.textContent = g.done ? 'готово' : g.got + ' / ' + g.all;
     row.append(left, right);
     box.appendChild(row);
   });
 
-  const btn = $('#home-build');
   btn.dataset.mode = 'build';
   if (info.done) {
     btn.textContent = 'Дом построен';
     btn.disabled = true;
     return;
   }
-  const lack = BLD.missing(S.world.res, info.next.cost);
-  const lackKeys = Object.keys(lack);
-  btn.disabled = lackKeys.length > 0;
-  btn.textContent = lackKeys.length
-    ? 'Не хватает: ' + lackKeys.map(k => lack[k] + ' ' + BLD.ALL[k].short).join(', ')
-    : 'Построить: ' + info.next.name;
+  const part = info.part;
+  const have = (S.world.res || {})[part.kind] || 0;
+  btn.disabled = have < 1;
+  btn.textContent = have < 1
+    ? BLD.kindName(part.kind).need + ' — сделай на верстаке'
+    : 'Поставить ' + partLabel(part.kind) + ' · ' + have;
 }
 
 /* ---------- верстак: сырьё → материалы ---------- */
 function outText(out) {
-  return Object.keys(out).map(k => out[k] + ' ' + BLD.MATERIALS[k].short).join(' + ');
+  return Object.keys(out).map(k => out[k] + ' ' + BLD.MAT_NAMES[k].short).join(' + ');
 }
 
 function renderCraftSheet() {
@@ -1634,8 +1606,8 @@ $('#home-build').addEventListener('click', () => {
     toast('Тапни по земле — тут будет твой дом');
     return;
   }
-  const res = BLD.build(S.world.home, S.world.res);
-  if (!res) { toast('Не хватает материалов'); return; }
+  const res = BLD.placePart(S.world.home, S.world.res);
+  if (!res) { toast('Нужен материал — сделай его на верстаке'); return; }
   S.world.home = res.home;
   S.world.res = res.inv;
   save();
@@ -1643,8 +1615,8 @@ $('#home-build').addEventListener('click', () => {
   renderHome();
   renderHomeSheet();
   shareHome();
-  toast('Готово: ' + res.built.name);
-  log('home_build', { stage: res.home.stage, stage_id: res.built.id });
+  toast('Блок поставлен · ' + res.home.parts.length + ' из ' + BLD.TOTAL_PARTS);
+  log('home_part', { part: res.part.i, group: res.group, stage: res.home.stage });
 });
 
 renderRes();
@@ -2161,8 +2133,8 @@ function updatePeers(dt) {
     if (hk !== v.homeKey) {
       v.homeKey = hk;
       if (v.homeGroup) { scene.remove(v.homeGroup); v.homeGroup = null; }
-      if (p.home && p.home.stage > 0) {
-        v.homeGroup = makeHomeMesh(p.home.stage, p.home.color);
+      if (p.home && p.home.parts > 0) {
+        v.homeGroup = makeHomeFromParts(BLD.PARTS.slice(0, p.home.parts).map(x => x.i), p.home.color);
         v.homeGroup.position.set(p.home.x, 0, p.home.z);
         v.homeGroup.rotation.y = p.home.r || 0;
         const label = nameLabel(p.name + ' · дом');
@@ -2661,7 +2633,7 @@ function tick() {
     $('#act').textContent = 'Поговорить';
   } else if (nearType === 'res') {
     prompt.classList.add('on');
-    $('#prompt-text').textContent = 'Собрать: ' + BLD.RESOURCES[near.kind].name.toLowerCase();
+    $('#prompt-text').textContent = 'Собрать: ' + BLD.RES_NAMES[near.kind].one;
     $('#act').textContent = 'Собрать';
   } else if (nearType === 'bench') {
     prompt.classList.add('on');
@@ -2881,12 +2853,27 @@ if (qs.has('lantern')) {
   save();
 }
 if (qs.has('home')) {
-  /* QA: дом уже выбран на месте, лист открыт — проверяем стройку по этапам */
-  const parts = (qs.get('home') || '0,0').split(',').map(Number);
-  S.world.home = { x: parts[0] || 0, z: parts[1] || 0, r: 0, stage: 0, color: 'green' };
+  /* QA: дом уже выбран на месте, лист открыт — проверяем поштучную стройку */
+  const at = (qs.get('home') || '0,0').split(',').map(Number);
+  S.world.home = { x: at[0] || 0, z: at[1] || 0, r: 0, parts: [], stage: 0, color: 'green' };
   renderHome();
   save();
   setTimeout(openHomeSheet, 900);
+}
+if (qs.has('parts')) {
+  /* QA: поставить N блоков сразу — посмотреть, как дом растёт */
+  const n = Math.max(0, Math.min(BLD.TOTAL_PARTS, Number(qs.get('parts')) || 0));
+  if (!S.world.home) S.world.home = { x: 0, z: 0, r: 0, parts: [], stage: 0, color: 'green' };
+  BLD.MAT_KEYS.forEach(k => { S.world.res[k] = Math.max(S.world.res[k], n); });
+  for (let i = 0; i < n; i++) {
+    const res = BLD.placePart(S.world.home, S.world.res);
+    if (!res) break;
+    S.world.home = res.home;
+    S.world.res = res.inv;
+  }
+  renderRes();
+  renderHome();
+  save();
 }
 if (qs.has('talk')) {
   /* QA: подойти к ближайшему ребёнку и открыть разговор */
