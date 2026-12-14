@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/r1aven15/gorodok-fonarey/spawnpoint/blueprint.schema.json",
+  "title": "Spawn Point blueprint",
+  "description": "JSON-граф городка. LLM собирает его из проверенных компонентов; компилятор детерминированно превращает граф в пак и отчёт плейтеста.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "world", "components"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "version": { "type": "integer", "minimum": 1 },
+    "world": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["radius", "build_radius"],
+      "properties": {
+        "radius": { "type": "number", "exclusiveMinimum": 0 },
+        "build_radius": { "type": "number", "exclusiveMinimum": 0 },
+        "cell": { "type": "number", "exclusiveMinimum": 0 },
+        "spawn": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": {
+            "enum": ["plaza", "road", "house", "workshop", "mill", "lantern", "tree", "bench", "fence", "flowers"]
+          },
+          "at": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "from": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "to": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "size": {
+            "type": "array",
+            "items": { "type": "number", "exclusiveMinimum": 0 },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "width": { "type": "number", "exclusiveMinimum": 0 },
+          "rot": { "type": "integer", "minimum": 0, "maximum": 3 },
+          "color": { "type": "string" },
+          "overlap": { "type": "boolean" }
+        }
+      }
+    },
+    "decor": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "count"],
+        "properties": {
+          "kind": { "enum": ["tree", "flowers", "bench", "lantern"] },
+          "count": { "type": "integer", "minimum": 0 },
+          "radius": {
+            "type": "array",
+            "items": { "type": "number", "minimum": 0 },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "seed": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "npcs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "const": "patrol" },
+          "route": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "route_refs": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "speed": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "target"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["build", "search", "social"] },
+          "target": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "array",
+                "items": { "type": "number" },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            ]
+          },
+          "requires": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "timeout_sec": { "type": "number", "exclusiveMinimum": 0 },
+          "interact_radius": { "type": "number", "exclusiveMinimum": 0 },
+          "reward": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": { "coins": { "type": "integer", "minimum": 0 } }
+          }
+        }
+      }
+    },
+    "log_map": {
+      "type": "object",
+      "description": "Действие игры → event_type канонической схемы. Все девять типов обязаны быть покрыты.",
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}

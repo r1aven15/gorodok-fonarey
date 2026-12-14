@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "version": "2026-12-14",
+  "guardian_confirmed": true,
+  "insight_allowed": true,
+  "granted_at": "2026-12-14T00:00:00.000Z",
+  "revoked_at": null,
+  "model_training": {
+    "allowed": false,
+    "granted_at": null,
+    "revoked_at": null,
+    "consent_id": null,
+    "revocable": true
+  }
+}

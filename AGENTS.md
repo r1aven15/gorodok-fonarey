@@ -120,3 +120,31 @@
 - Свой фонарь из стройки: в `spawnBuild` поле `build` — это **объект** постройки
   (`{t,x,z,r,lit}`), а не `true`. `collect()` пишет `l.build.lit = true`, это сохраняется.
 - QA-параметры: `?res=N`, `?mat=N`, `?home=x,z`, `?parts=N`, `?lantern=x,z`, `?at=x,z`, `?act=1`, `?talk=1`.
+
+## Журнал поведения и Insight (`behavior.js`, `privacy.js`, `insight/`)
+- `behavior.js` — единственный писатель канонического журнала в ключ `lantern.behavior`.
+  `createLogger({storage})` → `emit(type, payload)`; `child_id` анонимный (`lantern.anon`),
+  `payload` чистится по allowlist и отбрасывает PII-ключи и значения (email/телефон/URL).
+- `privacy.js` — согласие опекуна (`createConsent`, `validateConsent`), отдельное
+  отзываемое согласие на обучение (`grantTraining` / `revokeTraining`), отзыв
+  и возврат наблюдений (`revokeInsight` / `grantInsight`), `purgeAll(storage)`
+  для кнопки «удалить всё».
+- Сбор данных включён только при действующем согласии: `log()` в `app.js` и
+  `world3d.html` и `blog()` проверяют `insightAllowed()`. Отзыв согласия
+  останавливает и старый журнал, и канонический `lantern.behavior`.
+- `insight/insight.js` — `periodOf` / `previousPeriod` / `periodBounds`, `aggregate`,
+  `buildParentSummary`, `buildSpecialistFile`, `complianceScan`, `run`, чек-лист.
+  Родительский формат не содержит клинических выводов; файл психолога обязан
+  содержать дословный `disclaimer`.
+- `app.js`: `weeklyReport()` строит отчёты только при действующем согласии
+  (`validateConsent(..., { requireInsight: true })`). Кабинет: вкладки «Обзор»,
+  «Наблюдения», «Специалисту». Ссылка `?report=` несёт только обезличенную сводку.
+- `world3d.html` пишет те же события через `blog()`: `build_place`, `build_remove`,
+  `social_interact`, `skin_change`, `idle_timeout`, `task_accept`, `task_complete`,
+  `emotional_expression`.
+- `scripts/insight-run.js` печатает чек-лист этики в шапке и падает с кодом 2,
+  если не выполнены блокирующие пункты (деидентификация, согласие, дисклеймер).
+- `spawnpoint/compiler.js` — детерминированный компилятор blueprint; проверяет
+  коллизии, границы, достижимость задач и полноту `log_map`. Запуск:
+  `node scripts/spawnpoint-build.js spawnpoint/blueprints/gorodok.pack.json`.
+- Тесты: `privacy.spec.js` (согласие/отзыв/удаление), `npm test` (все модули) или `tests.html` (браузер; spawnpoint — только Node).

@@ -553,3 +553,14 @@ table.events td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;fon
 .ritual-dots{display:flex;gap:10px;justify-content:center;margin:4px 0 18px}
 .ritual-dots i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.18);transition:.3s}
 .ritual-dots i.on{background:var(--amber,#ffc861);box-shadow:0 0 12px rgba(255,200,97,.7)}
+
+/* Детское уведомление и наблюдения недели */
+.notice{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,10,20,.74);backdrop-filter:blur(6px)}
+.notice[hidden]{display:none}
+.notice-card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:26px;max-width:420px;width:100%;text-align:center}
+.notice-art{font-size:46px;line-height:1;margin-bottom:8px}
+.notice-card h2{margin:0 0 12px}
+.notice-card p{margin:0 0 10px;color:#cfd9f0;line-height:1.5;font-size:15px}
+.notes{list-style:none;padding:0;margin:0 0 16px;display:grid;gap:8px}
+.notes li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.45;color:#cfd9f0}
+.disclaimer{background:rgba(255,200,97,.08);border:1px solid rgba(255,200,97,.35);border-radius:14px;padding:14px;font-size:13px;line-height:1.5;color:#f3e2b8;margin:8px 0 12px}

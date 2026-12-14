@@ -21,6 +21,44 @@
 - `tests.html` — тот же набор тестов в браузере, с наглядным отчётом
 - `icons.js` — SVG-иконки
 
+## Журнал поведения и отчёты
+
+- `behavior.js` — канонический журнал: один объект на событие, анонимный `child_id`,
+  allowlist полей `payload`, отдельный ключ `lantern.behavior`.
+- `privacy.js` — согласие опекуна, отзыв и возврат согласия на наблюдения,
+  отдельное отзываемое согласие на обучение моделей, удаление всех данных.
+  Согласие хранится вместе с профилем и не содержит имени ребёнка. Пока согласия
+  нет или оно отозвано, игра не записывает поведение.
+- `insight/insight.js` — недельный конвейер: частоты, тренды, наблюдения и
+  фиксированный дисклеймер. Без клинических ярлыков и без баллов.
+- `scripts/insight-run.js` — недельный запуск. Первым делом печатает чек-лист этики;
+  без согласия или при неанонимных событиях останавливается и не пишет отчёты.
+- `agent_game_prompt.md` и `agent_insight_prompt.md` — системные промты агентов.
+
+```bash
+node scripts/insight-run.js --demo --consent examples/consent.json --out reports
+node scripts/insight-run.js --input data/week.json --prev data/prev.json --consent data/consent.json
+```
+
+Родитель видит только частоты и тренды. Файл для психолога дополнительно содержит
+`observation_flags` и обязательный дисклеймер. Сырые обезличенные события в файл
+не попадают: специалист смотрит их вручную в отдельной среде, доступ журналируется.
+
+## Spawn Point
+
+- `spawnpoint/compiler.js` — детерминированный компилятор blueprint.
+- `spawnpoint/blueprints/gorodok.pack.json` — пример blueprint городка.
+- `spawnpoint/blueprint.schema.json` — JSON-схема.
+- `scripts/spawnpoint-build.js` — сборка и отчёт.
+
+```bash
+node scripts/spawnpoint-build.js spawnpoint/blueprints/gorodok.pack.json --out spawnpoint/out
+```
+
+Компилятор проверяет коллизии, выход за границы, достижимость задач и полноту
+`log_map`: у каждого задания должны быть события начала, завершения, отказа и
+эмоциональной реакции.
+
 ## Живой 3D-городок
 
 `world3d.html` — открытый городок, в котором идёт своя жизнь:
@@ -43,7 +81,9 @@
 - мир 124 × 124 шага: два новых места — старая мельница с вращающимися крыльями
   и роща с камнем в середине.
 
-Тесты: `node --test core.test.js life.test.js social.test.js build.test.js` или открой `tests.html`.
+Тесты: `npm test` или
+`node --test core.test.js life.test.js social.test.js build.test.js privacy.test.js insight/behavior.test.js insight/insight.test.js spawnpoint/spawnpoint.test.js`.
+В браузере — открой `tests.html`.
 
 Проверить руками: `?res=30` выдаёт сырьё, `?mat=20` — материалы, `?home=8,10` сразу
 ставит дом на место и открывает лист стройки, `?home=8,10&parts=17` ставит 17 блоков

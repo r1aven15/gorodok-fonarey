@@ -290,6 +290,8 @@
 <div id="err"></div>
 
 <script src="core.js"></script>
+<script src="privacy.js"></script>
+<script src="behavior.js"></script>
 <script src="life.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="social.js"></script>
@@ -339,7 +341,7 @@ if (!S || !S.world || !S.child) {
 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const log = (event, props = {}) => {
-  if (S.plainGame) return;
+  if (S.plainGame || !insightAllowed()) return;
   S.events = S.events || [];
   S.events.push(Object.assign({ event, ts: Date.now(), session_id: S.session ? S.session.id : null }, props));
   if (S.events.length > 8000) S.events.splice(0, S.events.length - 8000);
@@ -350,6 +352,22 @@ if (!S.session) {
   save();
   log('session_start', { app: 'town3d' });
 }
+
+/* Канонический журнал поведения: анонимный child_id, отдельный ключ. */
+const BLog = window.LanternBehavior
+  ? window.LanternBehavior.createLogger({ storage: localStorage })
+  : null;
+function insightAllowed() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('lantern.v2') || 'null');
+    const c = raw && raw.parent && raw.parent.consent;
+    return !!(window.LanternPrivacy && c
+      && window.LanternPrivacy.validateConsent(c, { requireInsight: true }).ok);
+  } catch (e) { return false; }
+}
+const blog = (type, payload) => {
+  if (BLog && !S.plainGame && insightAllowed()) BLog.emit(type, payload);
+};
 
 /* ---------- константы мира ---------- */
 const WALL_COLORS = { wood: '#8a6642', mint: '#3f7a63', night: '#2b3350', berry: '#6d3a55' };
@@ -1087,6 +1105,7 @@ function setAvatar(id, opts) {
   if (!opts.silent) {
     save();
     log('avatar_change', { content_id: spec });
+    blog('skin_change', { slot: 'avatar', value: spec });
     toast('Теперь ты ' + CRITTERS[spec].name);
   }
   markPicker();
@@ -1667,6 +1686,7 @@ function addBuild(t, x, z, r) {
   spawnBuild(o);
   save();
   log('build_place', { content_id: t, x: Math.round(x), z: Math.round(z), count: S.world.build.length });
+  blog('build_place', { item: t, x: Math.round(x), z: Math.round(z) });
   if (S.world.build.length === 5) toast('Уже похоже на городок!');
 }
 
@@ -1685,6 +1705,7 @@ function removeBuild(index) {
   S.world.build.splice(index, 1);
   save();
   log('build_remove', { content_id: o.t, count: S.world.build.length });
+  blog('build_remove', { item: o.t });
 }
 
 /* призрак будущей постройки */
@@ -1969,6 +1990,7 @@ function talkTo(kid) {
       if (r.delta > 0) {
         toast('Дружба с ' + r.name + ': ' + r.friendship + '/9');
         log('kid_talk', { kid: r.name, choice: c.id, friendship: r.friendship });
+        blog('social_interact', { npc_id: kid.id, choice: c.id, friendship: r.friendship });
       }
       rememberKids();
       if (c.id === 'bye') setTimeout(() => $('#talk-sheet').classList.remove('on'), 800);
@@ -2329,6 +2351,7 @@ function collect(l) {
     S.world.coins = (S.world.coins || 0) + 3;
   }
   state.questCount += 1;
+  if (state.questCount === 1) blog('task_accept', { task_kind: 'daily_quest' });
   log('lantern_collect', {
     content_id: l.id, zone: l.zone,
     t_since_zone_enter_ms: Date.now() - state.zoneEnteredAt,
@@ -2341,6 +2364,8 @@ function collect(l) {
     S.world.coins = (S.world.coins || 0) + 5;
     S.world.questDone = true;
     log('quest_claimed', { content_id: 'daily_quest_3d', coins: 5 });
+    blog('task_complete', { task_kind: 'daily_quest' });
+    blog('emotional_expression', { expression: 'joy', trigger: 'task_complete' });
     toast('Задание дня: +5 огоньков');
   } else {
     toast('Фонарь зажжён · +3');
@@ -2387,6 +2412,7 @@ function openDoor() {
       S.world.house.wall = id;
       wallMat.color.set(WALL_COLORS[id]);
       log('customization_saved', { content_id: 'house', wall: id, app: 'town3d' });
+      blog('skin_change', { slot: 'wall', value: id });
       save();
       Array.from(sw.children).forEach(c => c.classList.remove('sel'));
       b.classList.add('sel');
@@ -2680,6 +2706,10 @@ function tick() {
     if (state.stopTimer > 1.4 && state.stopLoggedFor !== key) {
       state.stopLoggedFor = key;
       log('hesitation', { content_id: key, ms: Math.round(state.stopTimer * 1000) });
+      blog('idle_timeout', {
+        object_type: key.indexOf('lantern:') === 0 ? 'lantern' : key,
+        seconds: Math.round(state.stopTimer),
+      });
     }
   } else {
     state.stopTimer = 0;
