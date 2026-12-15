@@ -17,7 +17,7 @@
     <div class="card hero">
       <div class="hero-lantern" data-icon="lantern"></div>
       <h1>Городок Фонарей</h1>
-      <p class="lead">Спокойная игра для ребёнка 5–13 лет. Взрослый видит, как ребёнок играет, и что это может значить.</p>
+      <p class="lead">Спокойная игра для ребёнка 5–13 лет. Взрослый видит частоты и тренды игры — без диагнозов и оценок.</p>
       <div class="stack">
         <button class="btn btn-primary" data-go="consent">Я родитель — начать</button>
         <button class="btn btn-ghost" data-go="child">У меня есть код — играть</button>
@@ -42,9 +42,10 @@
         <label><input type="checkbox" id="c1"> Я родитель или опекун ребёнка</label>
         <label><input type="checkbox" id="c2"> Я понимаю, что игра сохраняет игровые действия</label>
         <label><input type="checkbox" id="c3"> Я понимаю, что это не диагноз и не лечение</label>
+        <label><input type="checkbox" id="c4"> Необязательно: разрешаю использовать обезличенные агрегаты для обучения моделей. Согласие можно отозвать в кабинете</label>
       </div>
       <button class="btn btn-primary" id="btn-consent" disabled>Продолжить</button>
-      <p class="tiny">Данные можно удалить в любой момент в кабинете.</p>
+      <p class="tiny">Данные можно удалить в любой момент в кабинете — одной кнопкой, вместе с анонимным идентификатором и согласием.</p>
     </div>
   </section>
 
@@ -96,6 +97,16 @@
         <button class="icon-btn" id="btn-exit" title="Выход">&times;</button>
       </div>
     </header>
+    <div class="notice" id="child-notice" hidden>
+      <div class="notice-card">
+        <div class="notice-art" data-icon="spark"></div>
+        <h2>Что игра запоминает</h2>
+        <p>Игра запоминает: что ты построил, какие задания брал, сколько играл.</p>
+        <p>Игра не запоминает твоё имя, голос и лицо.</p>
+        <p>Не хочешь, чтобы записывалось? Нажми на глаз с чертой — «просто игра».</p>
+        <button class="btn btn-primary btn-wide" id="child-notice-ok">Понятно</button>
+      </div>
+    </div>
     <div class="stage" id="stage"></div>
   </section>
 
@@ -110,6 +121,7 @@
       <div class="brand"><span data-icon="lantern"></span> <span>Кабинет</span></div>
       <div class="tabs">
         <button class="tab active" data-tab="overview">Обзор</button>
+        <button class="tab" data-tab="week">Наблюдения</button>
         <button class="tab" data-tab="pro">Специалисту</button>
       </div>
       <button class="icon-btn" id="btn-play" title="Открыть игру">▶</button>
@@ -120,7 +132,10 @@
 </main>
 
 <div class="toast" id="toast"></div>
+<script src="behavior.js"></script>
+<script src="privacy.js"></script>
 <script src="core.js"></script>
+<script src="insight/insight.js"></script>
 <script src="icons.js"></script>
 <script src="app.js"></script>
 </body>

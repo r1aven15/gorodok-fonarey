@@ -1,0 +1,10 @@
+{
+  "name": "gorodok-fonarey",
+  "private": true,
+  "description": "Городок Фонарей: детская 3D-песочница, журнал поведения и недельные наблюдения",
+  "scripts": {
+    "test": "node --test core.test.js life.test.js social.test.js build.test.js privacy.test.js insight/behavior.test.js insight/insight.test.js spawnpoint/spawnpoint.test.js",
+    "insight": "node scripts/insight-run.js --demo --consent examples/consent.json",
+    "spawnpoint": "node scripts/spawnpoint-build.js spawnpoint/blueprints/gorodok.pack.json"
+  }
+}

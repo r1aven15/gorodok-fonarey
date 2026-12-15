@@ -101,6 +101,70 @@ let state = load();
 let current = 'welcome';
 let actx = null;
 
+/* Канонический журнал поведения: отдельный ключ, анонимный child_id,
+   payload проходит allowlist-очистку в behavior.js. */
+const BLog = window.LanternBehavior
+  ? LanternBehavior.createLogger({ storage: localStorage })
+  : null;
+
+function blog(type, payload) {
+  if (!BLog || state.plainGame || !insightAllowed()) return;
+  BLog.emit(type, payload);
+}
+
+function consentRecord() {
+  if (!state.parent) return null;
+  if (!state.parent.consent && state.parent.consentAt) {
+    state.parent.consent = LanternPrivacy.createConsent({
+      now: state.parent.consentAt,
+      guardian: true,
+      insightAllowed: true,
+      modelTrainingAllowed: false,
+    });
+    save();
+  }
+  return state.parent.consent || null;
+}
+
+function saveConsent(consent) {
+  state.parent = state.parent || {};
+  state.parent.consent = consent;
+  save();
+}
+
+function behaviorEvents() {
+  return window.LanternBehavior ? LanternBehavior.readAll(localStorage) : [];
+}
+
+function insightAllowed() {
+  const c = consentRecord();
+  return !!c && LanternPrivacy.validateConsent(c, { requireInsight: true }).ok;
+}
+
+/** Родительская сводка и файл психолога за текущую ISO-неделю. */
+function weeklyReport() {
+  if (!insightAllowed()) return null;
+  const events = behaviorEvents();
+  const period = LanternInsight.periodOf(Date.now());
+  const prevPeriod = LanternInsight.previousPeriod(period);
+  const cur = events.filter(e => LanternInsight.periodOf(e.ts) === period);
+  if (!cur.length) return null;
+  const prev = events.filter(e => LanternInsight.periodOf(e.ts) === prevPeriod);
+  const agg = LanternInsight.aggregate(events, { period: period });
+  const prevAgg = prev.length ? LanternInsight.aggregate(events, { period: prevPeriod }) : null;
+  const curWithPrev = Object.assign({}, agg, { _prev: prevAgg });
+  const parent = LanternInsight.buildParentSummary(curWithPrev);
+  const specialist = LanternInsight.buildSpecialistFile(parent, curWithPrev, prevAgg);
+  return {
+    period: period,
+    previousPeriod: prevPeriod,
+    parent: parent,
+    specialist: specialist,
+    violations: LanternInsight.complianceScan(specialist),
+    events: cur,
+  };
+}
+
 /* ---------------- storage ---------------- */
 
 function load() {
@@ -208,7 +272,7 @@ function chime() {
 /* ---------------- telemetry ---------------- */
 
 function log(event, props = {}) {
-  if (state.plainGame) return;
+  if (state.plainGame || !insightAllowed()) return;
   state.events.push(Object.assign({
     event,
     ts: Date.now(),
@@ -261,7 +325,16 @@ function bindOnboarding() {
   }));
 
   $('#btn-consent').addEventListener('click', () => {
-    state.parent = { consentAt: Date.now() };
+    const trainBox = $('#c4');
+    state.parent = {
+      consentAt: Date.now(),
+      consent: LanternPrivacy.createConsent({
+        now: Date.now(),
+        guardian: true,
+        insightAllowed: true,
+        modelTrainingAllowed: !!(trainBox && trainBox.checked),
+      }),
+    };
     save();
     show('profile');
   });
@@ -285,6 +358,7 @@ function bindOnboarding() {
       code: String(Math.floor(1000 + Math.random() * 9000)),
       createdAt: Date.now(),
     };
+    if (window.LanternBehavior) LanternBehavior.ensureIdentity(localStorage, Date.now());
     save();
     show('code');
   });
@@ -316,9 +390,25 @@ function bindOnboarding() {
 function renderChild() {
   startSession();
   updateTopbar();
-  if (!state.world.avatar) return renderAvatarPick();
-  dailyCatchUp();
-  renderTown();
+  const firstTime = state.child && !state.child.noticeSeenAt;
+  if (!state.world.avatar) renderAvatarPick();
+  else { dailyCatchUp(); renderTown(); }
+  if (firstTime) showChildNotice();
+}
+
+/** Детское уведомление: что записывается, а что нет. */
+function showChildNotice() {
+  const el = $('#child-notice');
+  if (!el) return;
+  el.hidden = false;
+  const ok = $('#child-notice-ok');
+  if (ok) ok.onclick = () => {
+    el.hidden = true;
+    if (state.child && !state.child.noticeSeenAt) {
+      state.child.noticeSeenAt = Date.now();
+      save();
+    }
+  };
 }
 
 function dailyCatchUp() {
@@ -453,7 +543,7 @@ function renderTown() {
   stage.innerHTML = '<div class="town">'
     + (w.recap ? '<div class="recap"><div>' + w.recap.map(l => '<p>' + l + '</p>').join('') + '</div><button class="btn btn-mini" id="recap-ok">Хорошо</button></div>' : '')
     + '<div class="hello"><div class="hello-avatar">' + avatarIcon(w.avatar) + '</div>'
-    + '<div><h2>Привет, ' + (state.child.nick || 'друг') + '!</h2>'
+    + '<div><h2>Привет, ' + esc(state.child.nick || 'друг') + '!</h2>'
     + '<p class="muted">День ' + w.day + ' · горит фонарей: ' + Math.min(6, w.day) + '</p></div></div>'
     + '<div class="town-scene">' + townArt(w) + '<i class="fly f1"></i><i class="fly f2"></i><i class="fly f3"></i></div>'
     + questCard(w)
@@ -569,6 +659,7 @@ function renderAvatarPick() {
     state.world.avatar = btn.dataset.av;
     save();
     log('choice_made', { content_id: 'avatar', choice_id: btn.dataset.av, latency_ms: latency });
+    blog('skin_change', { slot: 'avatar', value: btn.dataset.av });
     blip(700);
     renderTown();
   });
@@ -576,6 +667,7 @@ function renderAvatarPick() {
 
 function openAct(id) {
   log('scene_enter', { content_id: id });
+  blog('task_accept', { task_kind: id });
   if (id === 'search') return actSearch();
   if (id === 'rhythm') return actRhythm();
   if (id === 'bridge') return actBridge();
@@ -702,6 +794,8 @@ function actRhythm() {
       hits, misses, premature, duration_ms: Math.round(performance.now() - t0),
     });
     if (win) {
+      blog('task_complete', { task_kind: 'rhythm' });
+      blog('emotional_expression', { expression: 'joy', trigger: 'task_complete' });
       w.lastWasFail = false;
       w.lossStreak = 0;
       const up = LanternCore.nextTier(tier, { win: true, confident: hits >= cfg.need + 1, max: 3 });
@@ -710,6 +804,7 @@ function actRhythm() {
       return showResult('Огоньки горят!', 'Ты поймал ' + hits + ' ' + plural(hits, ['огонёк', 'огонька', 'огоньков']) + '.', { coins: r.coins, spark: r.spark });
     }
     w.lastWasFail = true;
+    blog('emotional_expression', { expression: 'disappointment', trigger: 'task_fail' });
     /* Две неудачи подряд — мягко спускаем сложность, чтобы не застрять. */
     w.lossStreak = (w.lossStreak || 0) + 1;
     const down = LanternCore.nextTier(tier, { win: false, lossStreak: w.lossStreak, max: 3 });
@@ -724,7 +819,11 @@ function actRhythm() {
       + '<button class="btn btn-primary btn-wide" id="again">Ещё раз</button>'
       + '<button class="btn btn-ghost btn-wide" id="later">Позже</button></div>';
     $('#again', stage).onclick = () => { log('retry', { content_id: 'rhythm' }); actRhythm(); };
-    $('#later', stage).onclick = () => { log('quit_after_fail', { content_id: 'rhythm' }); renderTown(); };
+    $('#later', stage).onclick = () => {
+      log('quit_after_fail', { content_id: 'rhythm' });
+      blog('task_abandon', { task_kind: 'rhythm', wait_sec: Math.round((performance.now() - t0) / 1000) });
+      renderTown();
+    };
   }
 
   draw();
@@ -808,12 +907,18 @@ function actBridge() {
       draw('');
     });
     $('#br-check', stage).onclick = check;
-    $('#br-exit', stage).onclick = () => { log('exit_scene', { content_id: 'bridge' }); renderTown(); };
+    $('#br-exit', stage).onclick = () => {
+      log('exit_scene', { content_id: 'bridge' });
+      blog('task_abandon', { task_kind: 'bridge', wait_sec: Math.round((performance.now() - t0) / 1000) });
+      renderTown();
+    };
   }
 
   function check() {
     attempts++;
     if (connected()) {
+      blog('task_complete', { task_kind: 'bridge' });
+      blog('emotional_expression', { expression: 'joy', trigger: 'task_complete' });
       w.lastWasFail = false;
       log('minigame_result', {
         content_id: 'bridge', attempt_no: tier, tier, outcome: 'win',
@@ -861,6 +966,7 @@ function actSearch() {
     $('#sr-exit', stage).onclick = () => {
       log('choice_made', { content_id: 'search', choice_id: 'leave', latency_ms: Math.round(performance.now() - t0), searched: order.length });
       log('quit_after_fail', { content_id: 'search' });
+      blog('task_abandon', { task_kind: 'search', wait_sec: Math.round((performance.now() - t0) / 1000) });
       renderTown();
     };
   }
@@ -890,6 +996,8 @@ function actSearch() {
       const ch = b.dataset.ch;
       log('choice_made', { content_id: 'search', choice_id: ch, latency_ms: Math.round(performance.now() - tChoice), searched: order.length });
       if (ch === 'give') state.world.npc.hedgehog = Math.min(3, state.world.npc.hedgehog + 1);
+      blog('task_complete', { task_kind: 'search' });
+      blog('emotional_expression', { expression: 'joy', trigger: 'task_complete' });
       const r = completeAct('search', true);
       const text = ch === 'give'
         ? 'Ёжик натянул шапку и сразу повеселел. Он проводил тебя до площади.'
@@ -1143,28 +1251,9 @@ function makeVisitLink() {
 }
 
 function makeReportLink() {
-  const m = metrics();
-  const res = buildObservations(m);
-  const snap = {
-    k: 'report',
-    n: state.child ? state.child.nick : 'Ребёнок',
-    age: state.child ? AGE_LABEL[state.child.age] : '',
-    av: state.world.avatar,
-    at: Date.now(),
-    m: {
-      day: m.day, sessions: m.sessions, totalMs: m.totalMs, days: m.days, streak: m.streak,
-      wins: m.wins, loses: m.loses, retries: m.retries, quitAfterFail: m.quitAfterFail,
-      quiet: m.quiet, quietAfterFail: m.quietAfterFail, rituals: m.rituals, variety: m.variety,
-      choices: m.choices, medLat: m.medLat, waits: m.waits, sparks: m.sparks, items: m.items,
-    },
-    week: m.week,
-    obs: res.obs.map(o => ({ t: o.title, l: o.level, x: o.text })),
-    ev: state.events.slice(-40).map(e => {
-      const c = Object.assign({}, e);
-      delete c.session_id;
-      return c;
-    }),
-  };
+  const rep = weeklyReport();
+  if (!rep) return null;
+  const snap = Object.assign({ k: 'spec' }, rep.specialist);
   return location.origin + location.pathname + '?report=' + b64url(JSON.stringify(snap));
 }
 
@@ -1176,63 +1265,53 @@ function readReport() {
     const bin = atob(b64);
     const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
     const snap = JSON.parse(new TextDecoder().decode(bytes));
-    return snap && snap.k === 'report' ? snap : null;
+    return snap && snap.k === 'spec' ? snap : null;
   } catch (e) { return null; }
 }
 
-function renderReport(snap) {
-  const m = snap.m;
-  const el = $('#visit-stage');
-  const wk = snap.week || { prev: {}, cur: {} };
-  const rows = [
-    ['Сессий', m.sessions],
-    ['Суммарное время', fmtDur(m.totalMs)],
-    ['Дней с игрой / серия', m.days + ' / ' + m.streak],
-    ['Развилок пройдено', m.choices],
-    ['Доля «подождать / уйти / отказаться»', m.choices ? Math.round(100 * m.waits / m.choices) + '%' : '—'],
-    ['Медиана латентности выбора', m.medLat ? m.medLat + ' мс' : '—'],
-    ['Мини-игр: побед / поражений', m.wins + ' / ' + m.loses],
-    ['Повторов после проигрыша', m.retries],
-    ['Выходов сразу после проигрыша', m.quitAfterFail],
-    ['Заходов в «уголок покоя»', m.quiet + (m.quietAfterFail ? ' (после неудачи: ' + m.quietAfterFail + ')' : '')],
-    ['Вечерних ритуалов', m.rituals],
-    ['Разных сцен', m.variety],
-    ['Искр / вещей', m.sparks + ' / ' + m.items],
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
+function summaryRows(a) {
+  return [
+    ['Время в игре', a.total_play_minutes + ' мин'],
+    ['Строительных действий', a.build_events],
+    ['Удалений построек', a.build_remove_events],
+    ['Доля завершённых заданий', a.task_complete_rate == null ? '—' : Math.round(a.task_complete_rate * 100) + '%'],
+    ['Смен внешнего вида', a.skin_changes],
+    ['Социальных взаимодействий', a.social_interactions],
   ].map(r => proRow(r[0], r[1])).join('');
+}
 
-  const weekRows = [
-    ['Дней с игрой', wk.prev.days || 0, wk.cur.days || 0],
-    ['Сессий', wk.prev.sessions || 0, wk.cur.sessions || 0],
-    ['Побед в делах', wk.prev.wins || 0, wk.cur.wins || 0],
-    ['Повторов после неудачи', wk.prev.retries || 0, wk.cur.retries || 0],
-    ['Выходов после неудачи', wk.prev.quitAfterFail || 0, wk.cur.quitAfterFail || 0],
-  ].map(r => '<tr><td>' + r[0] + '</td><td class="num">' + r[1] + '</td><td class="num">' + r[2] + '</td></tr>').join('');
+function notesList(items) {
+  return '<ul class="notes">' + (items || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+}
 
-  const obs = (snap.obs || []).map(o => '<div class="obs"><div class="obs-head"><b>' + o.t + '</b><span class="lvl ' + o.l + '">' + o.l + '</span></div><p>' + o.x + '</p></div>').join('');
-
-  const ev = (snap.ev || []).slice().reverse().map(e => {
-    const props = Object.keys(e).filter(k => ['event', 'ts', 'session_id'].indexOf(k) === -1)
-      .map(k => k + '=' + e[k]).join(' · ');
-    return '<tr><td>' + new Date(e.ts).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-      + '</td><td>' + e.event + '</td><td>' + props + '</td></tr>';
-  }).join('');
-
+function renderReport(snap) {
+  const el = $('#visit-stage');
+  const blocked = !snap.disclaimer || LanternInsight.complianceScan(snap).length;
+  if (blocked) {
+    el.innerHTML = '<div class="town report"><div class="empty">Файл не прошёл проверку этики: '
+      + 'в нём нет дисклеймера или есть запрещённые формулировки. Покажите его разработчику.</div></div>';
+    return;
+  }
+  const a = snap.activity_summary || {};
   el.innerHTML = '<div class="town report">'
-    + '<div class="child-head"><div class="child-ava">' + avatarIcon(snap.av || 'fox') + '</div>'
-    + '<div><h2>' + snap.n + '</h2><p class="muted">' + snap.age
-    + ' · отчёт от ' + new Date(snap.at).toLocaleDateString('ru-RU') + '</p></div></div>'
-    + '<p class="tiny">Отчёт передан родителем добровольно. Это наблюдения по игре, а не диагноз.</p>'
-    + '<h3 class="sec-title">Наблюдения</h3>'
-    + (obs || '<div class="empty">Пока мало данных для наблюдений.</div>')
-    + '<h3 class="sec-title">Индикаторы</h3>'
-    + '<div class="table-wrap"><table class="table">' + rows + '</table></div>'
-    + '<h3 class="sec-title">Динамика недель</h3>'
-    + '<div class="table-wrap"><table class="table week"><thead><tr><th></th><th>прошлая</th><th>эта</th></tr></thead><tbody>'
-    + weekRows + '</tbody></table></div>'
-    + '<h3 class="sec-title">Последние события</h3>'
-    + '<div class="table-wrap log"><table class="table"><thead><tr><th>Время</th><th>Событие</th><th>Данные</th></tr></thead><tbody>'
-    + ev + '</tbody></table></div>'
-    + '<p class="tiny">Игра не ставит диагнозов и не лечит. Материал предназначен для разговора со специалистом.</p>'
+    + '<h2 class="town-title">Обезличенные наблюдения</h2>'
+    + '<p class="muted">' + esc(snap.child_id) + ' · ' + esc(snap.period) + '</p>'
+    + '<p class="tiny">В файле нет имени, контактов и сырых событий. Это описание игровых действий, а не оценка ребёнка.</p>'
+    + '<h3 class="sec-title">Частоты за неделю</h3>'
+    + '<div class="table-wrap"><table class="table">' + summaryRows(a) + '</table></div>'
+    + '<h3 class="sec-title">Тренды</h3>'
+    + notesList(snap.trend_notes)
+    + '<h3 class="sec-title">Описание поведенческих паттернов</h3>'
+    + notesList(snap.observation_flags)
+    + '<div class="disclaimer"><b>Дисклеймер.</b> ' + esc(snap.disclaimer) + '.</div>'
+    + '<p class="tiny">Сырые обезличенные события не входят в ссылку. Их смотрит только специалист '
+    + 'в отдельной среде, и такой доступ должен журналироваться.</p>'
     + '</div>';
 }
 
@@ -1251,7 +1330,7 @@ function renderVisit(snap) {
   const wall = (WALLS.find(x => x.id === (snap.h && snap.h.wall)) || WALLS[0]).color;
   const el = $('#visit-stage');
   el.innerHTML = '<div class="town">'
-    + '<h2 class="town-title">В гостях у ' + (snap.n || 'друга') + '</h2>'
+    + '<h2 class="town-title">В гостях у ' + esc(snap.n || 'друга') + '</h2>'
     + '<p class="muted">День ' + snap.d + ' · искр собрано: ' + snap.s + '</p>'
     + roomScene(wall, snap.i || [], snap.a)
     + '<div class="spark-card"><div class="spark-ico">' + ic('spark') + '</div>'
@@ -1288,8 +1367,10 @@ function pauseMenu() {
     + '<h2>Пауза</h2>'
     + '<p class="muted">Фонарики ждут тебя.</p>'
     + '<button class="btn btn-primary btn-wide" id="p-cont">Продолжить</button>'
+    + '<button class="btn btn-ghost btn-wide" id="p-notice">Что игра запоминает</button>'
     + '<button class="btn btn-ghost btn-wide" id="p-parent">Кабинет родителя</button></div>';
   $('#p-cont', stage).onclick = () => renderTown();
+  $('#p-notice', stage).onclick = () => showChildNotice();
   $('#p-parent', stage).onclick = () => openCabinet();
 }
 
@@ -1343,111 +1424,74 @@ function weekCompare(ev) {
   return LanternCore.computeMetrics(ev, state.world).week;
 }
 
-function buildObservations(m) {
-  const obs = [];
-  const enough = m.days >= 2 || m.sessions >= 3;
+function switchTab(name) {
+  $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+}
 
-  if (m.days >= 2) {
-    obs.push({
-      title: 'Возвращается в городок',
-      level: m.days >= 4 ? 'L2' : 'L1',
-      text: 'Играл(а) в ' + m.days + ' ' + plural(m.days, ['день', 'дня', 'дней']) + ', лучшая серия подряд — '
-        + m.streak + '. Это про интерес к игре, а не про состояние ребёнка.',
-      ask: 'Что тебе больше всего понравилось в городке? Куда пойдёшь в следующий раз?',
-    });
+function weekInsightBlock() {
+  if (!insightAllowed()) {
+    return '<div class="empty">Наблюдения отключены: нет действующего согласия опекуна.</div>';
   }
+  const rep = weeklyReport();
+  if (!rep) {
+    return '<div class="empty">Пока нет данных наблюдений за эту неделю.<br>'
+      + 'Игра начнёт записывать ключевые действия: постройки, задания, общение.</div>';
+  }
+  if (rep.violations.length) {
+    return '<div class="empty">Сводка заблокирована проверкой этики. Покажите её разработчику.</div>';
+  }
+  return notesList(rep.parent.trend_notes);
+}
 
-  if (m.choices >= 5 && m.medLat > 7000) {
-    obs.push({
-      title: 'Долго думает перед выбором',
-      level: m.days >= 4 ? 'L2' : 'L1',
-      text: 'Обычно на выбор уходит около ' + Math.round(m.medLat / 1000) + ' с. Это может быть вдумчивость, а может — осторожность или страх ошибиться.',
-      ask: 'О чём ты думаешь, когда выбираешь? Бывает, что боишься выбрать не так?',
-    });
+function renderWeek(body) {
+  if (!insightAllowed()) {
+    body.innerHTML = '<div class="wrap"><h3 class="sec-title">Наблюдения недели</h3>'
+      + weekInsightBlock() + '</div>';
+    return;
   }
-
-  if (m.choices >= 4 && m.waits / m.choices > 0.5) {
-    obs.push({
-      title: 'Чаще выбирает подождать или уйти',
-      level: m.days >= 4 ? 'L2' : 'L1',
-      text: 'В ' + m.waits + ' из ' + m.choices + ' развилок ребёнок не действовал сразу, а наблюдал, ждал или уходил. Это не «плохо»: так тоже справляются, особенно в новой ситуации.',
-      ask: 'Бывает, что сначала хочется посмотреть, а потом сделать? Что помогает решиться?',
-    });
+  const rep = weeklyReport();
+  if (!rep) {
+    body.innerHTML = '<div class="wrap"><h3 class="sec-title">Наблюдения недели</h3>'
+      + weekInsightBlock() + '</div>';
+    return;
   }
-
-  if (m.quitAfterFail >= 2) {
-    obs.push({
-      title: 'После неудачи чаще выходит',
-      level: m.quitAfterFail >= 4 ? 'L2' : 'L1',
-      text: 'После проигрыша ребёнок ' + m.quitAfterFail + ' ' + plural(m.quitAfterFail, ['раз', 'раза', 'раз']) + ' выбрал(а) «позже» вместо «ещё раз». Это может быть усталость или скука, а может — способ не расстраиваться.',
-      ask: 'Когда что-то не получается, что хочется сделать? Что помогает попробовать снова?',
-    });
+  if (rep.violations.length) {
+    body.innerHTML = '<div class="wrap"><div class="empty">Сводка заблокирована проверкой этики: '
+      + 'в тексте есть запрещённые формулировки.</div></div>';
+    return;
   }
-
-  if (m.retries >= 2 && m.wins > 0) {
-    obs.push({
-      title: 'Возвращается к сложному',
-      level: m.retries >= 3 ? 'L2' : 'L1',
-      text: 'После проигрыша ребёнок ' + m.retries + ' ' + plural(m.retries, ['раз', 'раза', 'раз']) + ' нажал(а) «ещё раз» и в итоге проходил(а) уровень. Это хороший знак настойчивости.',
-      ask: 'Как ты понял, что получается? Что помогло?',
-    });
-  }
-
-  if (m.quiet >= 2) {
-    obs.push({
-      title: 'Сам заходит в уголок покоя',
-      level: m.quiet >= 4 ? 'L2' : 'L1',
-      text: 'Ребёнок заходил(а) в «уголок покоя» ' + m.quiet + ' ' + plural(m.quiet, ['раз', 'раза', 'раз'])
-        + (m.quietAfterFail ? ', в том числе после неудачи — ' + m.quietAfterFail : '') + '. Похоже, он(а) умеет сам(а) себя притормозить.',
-      ask: 'Что ты делаешь, когда хочется передохнуть?',
-    });
-  }
-
-  if (m.sparks >= 3 || m.items >= 2) {
-    obs.push({
-      title: 'Обустраивает своё',
-      level: 'L1',
-      text: 'Собрано искр: ' + m.sparks + ', вещей в домике: ' + m.items + '. Ребёнку важно, что городок становится «его». Это про чувство контроля, а не про достижения.',
-      ask: 'Расскажи про свой домик. Что там самое важное?',
-    });
-  }
-
-  if (m.variety >= 4 && m.days >= 2) {
-    obs.push({
-      title: 'Пробует разные места',
-      level: 'L1',
-      text: 'За всё время ребёнок заходил(а) в ' + m.variety + ' разных мест городка. Любопытство к новому — хороший ресурс, на него можно опираться.',
-      ask: 'Какое место в городке самое интересное? А какое — самое спокойное?',
-    });
-  }
-
-  if (!m.sessions) return { obs: [], note: true };
-  if (!obs.length) {
-    obs.push({
-      title: 'Только начинает знакомиться',
-      level: 'L1',
-      text: 'Пока это первые шаги: ' + fmtDur(m.totalMs) + ' в игре за ' + m.sessions + ' '
-        + plural(m.sessions, ['сессию', 'сессии', 'сессий']) + '. Этого мало для выводов — и это нормально.',
-      ask: 'Что тебе понравилось в городке? Что было непонятно?',
-    });
-  }
-  return { obs, note: false };
+  const a = rep.parent.activity_summary;
+  body.innerHTML = '<div class="wrap">'
+    + '<h3 class="sec-title">Неделя ' + rep.period + '</h3>'
+    + '<p class="muted">Только частоты и тренды. Без оценок и выводов о ребёнке.</p>'
+    + '<div class="table-wrap"><table class="table">' + summaryRows(a) + '</table></div>'
+    + '<h3 class="sec-title">Что изменилось</h3>'
+    + notesList(rep.parent.trend_notes)
+    + '<h3 class="sec-title">О чём можно спросить</h3>'
+    + notesList(rep.parent.suggested_conversation_starters)
+    + '<p class="tiny">Это описание игровых действий. Оно не является клинической оценкой '
+    + 'и не заменяет профессиональную диагностику.</p>'
+    + '<div class="row-actions">'
+    + '<button class="btn btn-mini" id="week-spec">Файл для психолога</button>'
+    + '<button class="btn btn-mini" id="week-pro">Специалисту</button>'
+    + '</div></div>';
+  $('#week-spec').onclick = () => downloadSpecialist(rep);
+  $('#week-pro').onclick = () => { switchTab('pro'); renderPro($('#parent-body'), metrics()); };
 }
 
 function renderParent(tab) {
   tab = tab || 'overview';
   const m = metrics();
   const body = $('#parent-body');
+  if (tab === 'week') return renderWeek(body);
   if (tab === 'pro') return renderPro(body, m);
 
-  const res = buildObservations(m);
-  const obs = res.obs, note = res.note;
   const w = state.world;
 
   body.innerHTML = '<div class="wrap">'
     + '<div class="child-head">'
     + '<div class="child-ava">' + avatarIcon(w.avatar || 'fox') + '</div>'
-    + '<div><h2>' + (state.child && state.child.nick ? state.child.nick : 'Ребёнок') + '</h2>'
+    + '<div><h2>' + esc(state.child && state.child.nick ? state.child.nick : 'Ребёнок') + '</h2>'
     + '<p class="muted">' + AGE_LABEL[state.child ? state.child.age : '7-9'] + ' · код ' + (state.child ? state.child.code : '----')
     + ' · «просто игра»: ' + (state.plainGame ? 'вкл' : 'выкл') + '</p></div></div>'
 
@@ -1469,18 +1513,16 @@ function renderParent(tab) {
     + '</div>'
 
     + weekBlock(m.week)
-    + '<h3 class="sec-title">Что заметно</h3>'
-    + (note
-      ? '<div class="empty">Пока мало данных.<br>Нужно хотя бы 2–3 сессии, чтобы говорить о чём-то, кроме одного эпизода.<br><br>Это сделано специально: игра не делает выводов по одному нажатию.</div>'
-      : obs.map(o => '<div class="obs"><div class="obs-head"><b>' + o.title + '</b><span class="lvl ' + o.level + '">' + o.level + '</span></div>'
-          + '<p>' + o.text + '</p><p class="ask">Спросить у ребёнка: «' + o.ask + '»</p></div>').join(''))
+    + '<h3 class="sec-title">Наблюдения недели</h3>'
+    + weekInsightBlock()
+    + '<div class="row-actions"><button class="btn btn-mini" id="btn-week">Открыть неделю</button></div>'
 
     + '<h3 class="sec-title">Что смотреть дальше</h3>'
     + '<div class="note">Важнее не «норма», а изменение во времени. Сравнивайте эту неделю с прошлой, а не ребёнка с другими детьми. Если что-то держится дольше двух недель и мешает спать, есть, играть — стоит поговорить со специалистом.</div>'
 
     + '<div class="row-actions">'
     + '<button class="btn btn-mini" id="btn-demo">Демо-данные</button>'
-    + '<button class="btn btn-mini" id="btn-export">Экспорт JSON</button>'
+    + '<button class="btn btn-mini" id="btn-export">Файл для психолога</button>'
     + '<button class="btn btn-mini" id="btn-del">Удалить данные</button>'
     + '</div>'
     + '<p class="tiny">Это не диагноз и не медицинское изделие. Игра даёт материал для разговора, а не заключение.</p>'
@@ -1489,6 +1531,7 @@ function renderParent(tab) {
   $('#btn-demo').onclick = loadDemo;
   $('#btn-export').onclick = exportData;
   $('#btn-del').onclick = deleteData;
+  $('#btn-week').onclick = () => { switchTab('week'); renderWeek($('#parent-body')); };
 }
 
 function weekBlock(week) {
@@ -1520,17 +1563,62 @@ function fact(label, value) {
   return '<div class="fact"><span>' + label + '</span><b>' + value + '</b></div>';
 }
 
+function ethicsChecklistBlock() {
+  const events = behaviorEvents();
+  const consent = consentRecord();
+  const rep = weeklyReport();
+  const deidOk = events.every(e => LanternBehavior.isValidEvent(e));
+  const consentOk = !!consent && LanternPrivacy.validateConsent(consent, { requireInsight: true }).ok;
+  const discOk = !!(rep && rep.specialist && rep.specialist.disclaimer === LanternInsight.DISCLAIMER);
+  const parentOk = !!(rep && rep.violations.length === 0);
+  const statuses = LanternInsight.checklistStatuses({
+    deid: { ok: deidOk, detail: deidOk ? '' : 'есть события вне схемы' },
+    parentCheck: { ok: parentOk, detail: parentOk ? '' : 'нет отчёта или есть запрещённые формулировки' },
+    disclaimerOk: { ok: discOk, detail: discOk ? '' : 'дисклеймер не сформирован' },
+    consentCheck: { ok: consentOk, detail: consentOk ? '' : 'согласие не действует' },
+    product: { delete_all: true, child_notice: true },
+  });
+  return '<h3 class="sec-title">Чек-лист этики</h3><ul class="notes">'
+    + statuses.map(x => '<li>' + (x.status === 'PASS' ? '✓ ' : '✕ ') + esc(x.text) + '</li>').join('')
+    + '</ul>';
+}
+
+function consentStatusBlock() {
+  const c = consentRecord();
+  const v = c ? LanternPrivacy.validateConsent(c, { requireInsight: true }) : { ok: false };
+  return '<h3 class="sec-title">Согласие на наблюдения</h3>'
+    + '<div class="note">' + (v.ok
+      ? 'Действует. Можно отозвать — тогда новые отчёты строиться не будут.'
+      : 'Не действует: наблюдения не строятся.') + '</div>'
+    + '<div class="row-actions">' + (v.ok
+      ? '<button class="btn btn-mini" id="btn-revoke">Отозвать согласие на наблюдения</button>'
+      : '<button class="btn btn-mini" id="btn-regrant">Вернуть согласие на наблюдения</button>')
+    + '</div>';
+}
+
+function trainingConsentBlock() {
+  const c = consentRecord();
+  const on = !!(c && c.model_training && c.model_training.allowed && !c.model_training.revoked_at);
+  return '<h3 class="sec-title">Согласие на обучение моделей</h3>'
+    + '<div class="note">Отдельное, необязательное и отзываемое. Без него обезличенные агрегаты '
+    + 'не выгружаются для обучения моделей.</div>'
+    + '<label class="consent"><input type="checkbox" id="train-opt" ' + (on ? 'checked' : '')
+    + '> Разрешаю использовать обезличенные агрегаты для обучения моделей</label>';
+}
+
 function renderPro(body, m) {
-  const ev = state.events.slice(-60).reverse();
-  const rows = ev.map(e => {
-    const props = Object.keys(e).filter(k => ['event', 'ts', 'session_id'].indexOf(k) === -1)
-      .map(k => k + '=' + e[k]).join(' · ');
-    return '<tr><td>' + new Date(e.ts).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-      + '</td><td>' + e.event + '</td><td>' + props + '</td></tr>';
-  }).join('');
+  const rep = weeklyReport();
+  const flags = rep && !rep.violations.length
+    ? '<h3 class="sec-title">Описание поведенческих паттернов</h3>'
+      + notesList(rep.specialist.observation_flags)
+      + '<div class="disclaimer"><b>Дисклеймер.</b> ' + rep.specialist.disclaimer + '.</div>'
+    : '<h3 class="sec-title">Описание поведенческих паттернов</h3>'
+      + '<div class="empty">' + (insightAllowed()
+        ? 'Пока нет недельных данных. Игра начнёт записывать ключевые действия.'
+        : 'Наблюдения отключены: нет действующего согласия опекуна.') + '</div>';
 
   body.innerHTML = '<div class="wrap">'
-    + '<h3 class="sec-title">Индикаторы (сырые значения)</h3>'
+    + '<h3 class="sec-title">Индикаторы (частоты)</h3>'
     + '<div class="table-wrap"><table class="table">'
     + proRow('Сессий завершено', m.sessions)
     + proRow('Суммарное время', fmtDur(m.totalMs))
@@ -1545,17 +1633,62 @@ function renderPro(body, m) {
     + proRow('Вечерних ритуалов', m.rituals)
     + proRow('Разных сцен', m.variety)
     + '</table></div>'
-    + '<div class="row-actions"><button class="btn btn-mini" id="btn-report">Ссылка для специалиста</button>'
-    + '<button class="btn btn-mini" id="btn-export-pro">Экспорт JSON</button></div>'
+    + flags
+    + ethicsChecklistBlock()
+    + consentStatusBlock()
+    + trainingConsentBlock()
+    + '<div class="row-actions">'
+    + '<button class="btn btn-mini" id="btn-report">Ссылка для специалиста</button>'
+    + '<button class="btn btn-mini" id="btn-spec-file">Файл для психолога</button>'
+    + '<button class="btn btn-mini" id="btn-events">Обезличенные события</button>'
+    + '<button class="btn btn-mini" id="btn-consent-file">Файл согласия</button>'
+    + '<button class="btn btn-mini" id="btn-del-pro">Удалить все данные</button>'
+    + '</div>'
     + '<div id="report-box"></div>'
-    + '<p class="tiny">Ссылка содержит сводку и последние события без имени и контактов. Отправляйте её только тому, кому доверяете.</p>'
-    + '<h3 class="sec-title">Последние события</h3>'
-    + '<div class="table-wrap log"><table class="table"><thead><tr><th>Время</th><th>Событие</th><th>Данные</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+    + '<p class="tiny">Ссылка и файл содержат только обезличенную сводку и дисклеймер. '
+    + 'Сырые события выгружаются отдельным файлом: специалист открывает его в отдельной среде, '
+    + 'и такой доступ должен журналироваться.</p>'
     + '</div>';
 
-  $('#btn-export-pro').onclick = exportData;
+  const revoke = $('#btn-revoke');
+  if (revoke) revoke.onclick = () => {
+    if (!confirm('Отозвать согласие на наблюдения? Новые отчёты строиться не будут.')) return;
+    const c = consentRecord();
+    if (!c) return;
+    saveConsent(LanternPrivacy.revokeInsight(c, Date.now()));
+    toast('Согласие на наблюдения отозвано');
+    renderPro($('#parent-body'), metrics());
+  };
+
+  const regrant = $('#btn-regrant');
+  if (regrant) regrant.onclick = () => {
+    const c = consentRecord();
+    saveConsent(LanternPrivacy.grantInsight(c, Date.now()));
+    toast('Согласие на наблюдения снова действует');
+    renderPro($('#parent-body'), metrics());
+  };
+
+  const train = $('#train-opt');
+  if (train) train.onchange = () => {
+    const base = consentRecord();
+    if (!base) {
+      train.checked = false;
+      toast('Сначала подтвердите согласие на экране «Что игра запоминает»');
+      return;
+    }
+    saveConsent(train.checked
+      ? LanternPrivacy.grantTraining(base, Date.now())
+      : LanternPrivacy.revokeTraining(base, Date.now()));
+    toast(train.checked ? 'Согласие на обучение выдано (можно отозвать)' : 'Согласие на обучение отозвано');
+  };
+
+  $('#btn-spec-file').onclick = () => downloadSpecialist(rep);
+  $('#btn-events').onclick = exportEvents;
+  $('#btn-consent-file').onclick = downloadConsent;
+  $('#btn-del-pro').onclick = deleteData;
   $('#btn-report').onclick = () => {
     const link = makeReportLink();
+    if (!link) { toast('Пока нет данных наблюдений'); return; }
     const box = $('#report-box');
     box.innerHTML = '<input class="link-box" readonly value="' + link + '">';
     const input = box.querySelector('input');
@@ -1572,20 +1705,60 @@ function proRow(k, v) {
   return '<tr><td>' + k + '</td><td class="num">' + v + '</td></tr>';
 }
 
-function exportData() {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+function downloadJson(name, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'gorodok-' + dayKey(Date.now()) + '.json';
+  a.download = name;
   a.click();
 }
 
+function downloadSpecialist(rep) {
+  const r = rep || weeklyReport();
+  if (!r) { toast('Пока нет данных наблюдений'); return; }
+  if (r.violations.length) { toast('Отчёт заблокирован проверкой этики'); return; }
+  downloadJson('gorodok-specialist-' + r.period + '.json', r.specialist);
+  toast('Файл для психолога скачан');
+}
+
+function exportData() {
+  downloadSpecialist();
+}
+
+function exportEvents() {
+  const events = behaviorEvents();
+  if (!events.length) { toast('Пока нет обезличенных событий'); return; }
+  if (!confirm('Сырые обезличенные события — только для специалиста в отдельной среде. '
+    + 'Открытие должно журналироваться. Продолжить?')) return;
+  const period = LanternInsight.periodOf(events[events.length - 1].ts);
+  downloadJson('gorodok-events-' + period + '.json', {
+    usage: {
+      purpose: 'manual_review',
+      audit_required: true,
+      note: 'Открывать только в отдельной среде; каждое открытие должно журналироваться',
+    },
+    child_id: events[0].child_id,
+    period: period,
+    events: events,
+  });
+  toast('Обезличенные события скачаны');
+}
+
+function downloadConsent() {
+  const c = consentRecord();
+  if (!c) { toast('Сначала подтвердите согласие на экране «Что игра запоминает»'); return; }
+  downloadJson('gorodok-consent.json', c);
+  toast('Файл согласия скачан');
+}
+
 function deleteData() {
-  if (!confirm('Удалить все данные игры и кабинета? Это необратимо.')) return;
+  if (!confirm('Удалить все данные игры, журнал поведения, анонимный идентификатор и согласие? Это необратимо.')) return;
   flushSave(); // иначе отложенная запись вернёт пустой профиль обратно в localStorage
-  localStorage.removeItem(STORE_KEY);
+  if (BLog) BLog.clear();
+  const removed = window.LanternPrivacy ? LanternPrivacy.purgeAll(localStorage) : [];
   state = freshState();
-  show('welcome');
+  toast('Удалено записей: ' + removed.length + '. Страница перезагрузится.');
+  setTimeout(() => location.reload(), 500);
 }
 
 function loadDemo() {
@@ -1655,6 +1828,7 @@ function loadDemo() {
     lastVisit: dayKey(now),
     sparkToday: true,
   });
+  if (window.LanternBehavior) LanternBehavior.seedDemo(localStorage, now);
   save();
   renderParent('overview');
   toast('Демо-данные загружены');

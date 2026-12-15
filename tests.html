@@ -82,9 +82,9 @@
     <h1>Тесты городка</h1>
   </header>
   <p class="sub">
-    Те же наборы, что и в <code>node --test</code> — ядро, жизнь городка, комната друзей, ресурсы и дом.
-    Запускаются прямо в браузере против настоящих <code>core.js</code>, <code>life.js</code>,
-    <code>social.js</code>. Без моков и без сборки.
+    Те же наборы, что и в <code>node --test</code> — ядро, жизнь городка, комната друзей,
+    ресурсы и дом, приватность, журнал поведения и недельные отчёты.
+    Запускаются прямо в браузере против настоящих модулей. Без моков и без сборки.
   </p>
 
   <div class="banner" id="banner"></div>
@@ -102,9 +102,11 @@
   <ul id="list"></ul>
 
   <div class="cli">
-    В терминале: <code>node --test core.test.js life.test.js social.test.js build.test.js</code><br>
-    Файлы: <b>core.js</b> · <b>life.js</b> (жизнь городка) · <b>social.js</b> (комната друзей) ·
-    <b>build.js</b> (ресурсы и дом) — к каждому свой <b>.spec.js</b> и адаптер <b>.test.js</b> для Node.
+    В терминале: <code>npm test</code> или <code>node --test core.test.js life.test.js social.test.js build.test.js privacy.test.js insight/behavior.test.js insight/insight.test.js spawnpoint/spawnpoint.test.js</code><br>
+    Файлы: <b>core.js</b> · <b>life.js</b> · <b>social.js</b> · <b>build.js</b> ·
+    <b>privacy.js</b> (согласие и удаление) · <b>behavior.js</b> (журнал поведения) ·
+    <b>insight/insight.js</b> (отчёты) — к каждому свой <b>.spec.js</b>.
+    Spawn Point-компилятор проверяется в Node: <code>spawnpoint/spawnpoint.test.js</code>.
   </div>
 </main>
 
@@ -116,6 +118,12 @@
 <script src="social.spec.js"></script>
 <script src="build.js"></script>
 <script src="build.spec.js"></script>
+<script src="behavior.js"></script>
+<script src="privacy.js"></script>
+<script src="insight/insight.js"></script>
+<script src="privacy.spec.js"></script>
+<script src="insight/behavior.spec.js"></script>
+<script src="insight/insight.spec.js"></script>
 <script>
 (function () {
   'use strict';
@@ -135,6 +143,9 @@
       ['жизнь городка', window.LanternLife, window.LanternLifeSpec],
       ['комната друзей', window.LanternSocial, window.LanternSocialSpec],
       ['дом и ресурсы', window.LanternBuild, window.LanternBuildSpec],
+      ['приватность', window.LanternPrivacy, window.LanternPrivacySpec],
+      ['журнал поведения', window.LanternBehavior, window.LanternBehaviorSpec],
+      ['insight', window.LanternInsight, window.LanternInsightSpec],
     ];
     const missing = suites.filter(s => !s[1] || !s[2]).map(s => s[0]);
     if (missing.length) {
