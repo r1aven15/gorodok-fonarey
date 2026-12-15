@@ -17,10 +17,11 @@
     align-items:flex-start;padding:calc(12px + env(safe-area-inset-top)) 14px 0;pointer-events:none;z-index:5}
   #hud .pills{display:flex;gap:8px;flex-wrap:wrap}
   .hud-right{display:flex;gap:8px}
-  #btn-exit,#btn-pets{pointer-events:auto;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.14);
-    background:rgba(12,20,36,.72);color:var(--ink);font-size:18px;line-height:1;cursor:pointer;
-    display:grid;place-items:center}
-  #btn-pets svg,#btn-build svg{display:block;color:var(--amber)}
+  #btn-exit,#btn-pets,#btn-home,#btn-friends{pointer-events:auto;width:40px;height:40px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.14);background:rgba(12,20,36,.72);color:var(--ink);
+    font-size:18px;line-height:1;cursor:pointer;display:grid;place-items:center}
+  #btn-home{border-color:rgba(255,200,97,.45);color:var(--amber)}
+  #btn-home svg,#btn-friends svg,#btn-pets svg,#btn-build svg{display:block;color:var(--amber)}
   #btn-build{pointer-events:auto;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.14);
     background:rgba(12,20,36,.72);color:var(--ink);font-size:18px;line-height:1;cursor:pointer;
     display:grid;place-items:center}
@@ -77,6 +78,7 @@
     padding:10px 16px;font-size:14px;opacity:0;transition:.25s;z-index:30;pointer-events:none;max-width:86vw;text-align:center}
   #toast.on{opacity:1;transform:translate(-50%,0)}
   #btn-friends svg{width:20px;height:20px;display:block}
+  .bchip.home-link{border-color:rgba(255,200,97,.55);background:rgba(255,200,97,.14);color:#ffd07a}
   #bubbles{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
   .bubble{position:absolute;left:0;top:0;max-width:190px;padding:7px 11px;border-radius:12px;
     background:rgba(18,28,48,.94);border:1px solid rgba(255,255,255,.14);color:#eaf0fb;
@@ -143,6 +145,13 @@
   .craft-btn:disabled{opacity:.45;border-color:rgba(255,255,255,.14);
     background:rgba(255,255,255,.05);color:var(--muted)}
   .craft-bag{margin:4px 0 10px;font-size:12px;color:var(--muted);text-align:left}
+  @media (max-width:520px){
+    #hud{padding-left:10px;padding-right:10px}
+    #hud .pills{gap:6px}
+    .pill{padding:7px 10px;font-size:12px}
+    .hud-right{gap:6px}
+    #btn-exit,#btn-pets,#btn-home,#btn-friends,#btn-build{width:36px;height:36px}
+  }
 </style>
 </head>
 <body>
@@ -289,13 +298,13 @@
 
 <div id="err"></div>
 
-<script src="core.js"></script>
-<script src="privacy.js"></script>
-<script src="behavior.js"></script>
-<script src="life.js"></script>
+<script src="core.js?v=20261214b"></script>
+<script src="privacy.js?v=20261214b"></script>
+<script src="behavior.js?v=20261214b"></script>
+<script src="life.js?v=20261214b"></script>
 <script src="vendor/peerjs.min.js"></script>
-<script src="social.js"></script>
-<script src="build.js"></script>
+<script src="social.js?v=20261214b"></script>
+<script src="build.js?v=20261214b"></script>
 <script type="module">
 import * as THREE from './vendor/three.module.js';
 
@@ -1115,7 +1124,7 @@ setAvatar(S.world.avatar || 'fox', { silent: true });
 /* ---------- стройка: свой городок ---------- */
 const BUILD_MAX = 90, BUILD_GRID = 2, BUILD_R = 58;
 const BUILD_TYPES = {
-  house:   { name: 'Домик',    icon: '🏠', radius: 3.3 },
+  house:   { name: 'Готовый домик', icon: '🏠', radius: 3.3 },
   lantern: { name: 'Фонарь',   icon: '🔦', radius: 0.7 },
   tree:    { name: 'Дерево',   icon: '🌲', radius: 1.0 },
   bench:   { name: 'Скамейка', icon: '🪑', radius: 1.0 },
@@ -1790,6 +1799,11 @@ function setBuildMode(on) {
 function buildPalette() {
   const list = $('#bbar-list');
   list.innerHTML = '';
+  const own = document.createElement('button');
+  own.className = 'bchip home-link';
+  own.innerHTML = '<span class="ico">🧱</span>Мой дом по блокам';
+  own.onclick = () => { setBuildMode(false); openHomeSheet(); };
+  list.appendChild(own);
   BUILD_KEYS.forEach(id => {
     const t = BUILD_TYPES[id];
     const b = document.createElement('button');
@@ -2680,7 +2694,11 @@ function tick() {
   /* призрак постройки */
   if (state.buildMode && ghost) {
     ghost.visible = !eraseMode;
-    const hint = eraseMode ? 'Тапни по постройке, чтобы снести' : 'Тапни по земле, чтобы поставить';
+    const hint = eraseMode
+      ? 'Тапни по постройке, чтобы снести'
+      : (buildSel === 'house'
+        ? 'Это готовое украшение · свой дом — 🧱 «Мой дом по блокам»'
+        : 'Тапни по земле, чтобы поставить');
     if ($('#hint-build').textContent !== hint) $('#hint-build').textContent = hint;
     if (!pointerMoved) {
       /* по умолчанию — перед игроком по направлению от камеры */
@@ -2920,6 +2938,10 @@ if (qs.has('talk')) {
 window.addEventListener('beforeunload', () => {
   log('session_end', { duration_ms: Date.now() - S.session.startedAt, app: 'town3d' });
 });
+if (!S.world.home && !localStorage.getItem('lantern3d.homeHint')) {
+  localStorage.setItem('lantern3d.homeHint', '1');
+  setTimeout(() => toast('Свой дом строится по блокам: кнопка 🏠 справа вверху'), 1600);
+}
 tick();
 </script>
 </body>
